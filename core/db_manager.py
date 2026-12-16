@@ -57,7 +57,7 @@ class DBManager:
             );
             """)
 
-            # 3. 카테고리 (category)
+            # 3. 카테고리 (category) - 원래 구조 유지
             cursor.execute("""
             CREATE TABLE IF NOT EXISTS category (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -89,6 +89,7 @@ class DBManager:
                 name TEXT NOT NULL,
                 price INTEGER NOT NULL DEFAULT 0,
                 duration_minutes INTEGER DEFAULT 30,
+                prepaid_charge_amount INTEGER NOT NULL DEFAULT 0,
                 display_order INTEGER NOT NULL DEFAULT 0,
                 is_active INTEGER NOT NULL DEFAULT 1,
                 created_at DATETIME DEFAULT (datetime('now', 'localtime')),
@@ -96,6 +97,22 @@ class DBManager:
                 FOREIGN KEY (category_id) REFERENCES category(id) ON DELETE RESTRICT
             );
             """)
+
+            cursor.execute("PRAGMA table_info(service);")
+            svc_cols = [col[1] for col in cursor.fetchall()]
+            if "duration_minutes" not in svc_cols:
+                cursor.execute("ALTER TABLE service ADD COLUMN duration_minutes INTEGER DEFAULT 30;")
+            if "prepaid_charge_amount" not in svc_cols:
+                cursor.execute("ALTER TABLE service ADD COLUMN prepaid_charge_amount INTEGER NOT NULL DEFAULT 0;")
+                cursor.execute("""
+                    UPDATE service
+                    SET prepaid_charge_amount = CAST(ROUND(price * (1.0 + COALESCE(
+                        (SELECT CAST(value AS REAL) / 100.0 FROM settings WHERE key = 'point_rate_prepaid'),
+                        0.20
+                    ))) AS INTEGER)
+                    WHERE category_id IN (SELECT id FROM category WHERE name = '선결제')
+                      AND prepaid_charge_amount = 0;
+                """)
 
             # 5. 방문 및 결제 건 (visit)
             cursor.execute("""
@@ -208,7 +225,6 @@ class DBManager:
             );
             """)
 
-            # 이미 정식 고객이 연결된 예약의 임시 비회원 이름/연락처 일괄 정리
             cursor.execute("""
                 UPDATE reservation
                 SET guest_name = '', guest_phone = ''
@@ -543,7 +559,7 @@ class DBManager:
                 curr_prepaid = curr_prepaid + charged_prepaid
                 cursor.execute("""
                     INSERT INTO prepaid_history (customer_id, visit_id, amount, type, balance_after, description)
-                    VALUES (?, ?, ?, 'CHARGE', ?, '선결제 잔액 충전 (보너스 포함)')
+                    VALUES (?, ?, ?, 'CHARGE', ?, '선결제 잔액 충전 (적립금 포함)')
                 """, (customer_id, visit_id, charged_prepaid, curr_prepaid))
 
             if used_point > 0:
@@ -951,31 +967,51 @@ class DBManager:
             conn.close()
 
     # -------------------------------------------------------------
-    # Category & Service 헬퍼
+    # Category & Service 헬퍼 (시술시간 / 선결제 적립금액 포함)
     # -------------------------------------------------------------
     def fetch_active_categories_and_services(self):
         conn = self.get_connection()
         cursor = conn.cursor()
 
-        cursor.execute("SELECT id, name, is_system FROM category WHERE is_active = 1 ORDER BY display_order ASC, id ASC")
+        cursor.execute("""
+            SELECT id, name, is_system
+            FROM category
+            WHERE is_active = 1
+            ORDER BY display_order ASC, id ASC
+        """)
         categories_rows = cursor.fetchall()
 
         categories_data = []
         services_map = {}
 
         for cat_id, cat_name, is_sys in categories_rows:
-            categories_data.append({"id": cat_id, "name": cat_name, "is_system": is_sys, "edited": False, "deleted": False})
-            
+            categories_data.append({
+                "id": cat_id,
+                "name": cat_name,
+                "is_system": is_sys,
+                "edited": False,
+                "deleted": False,
+            })
+
             cursor.execute("""
-                SELECT id, name, price FROM service 
+                SELECT id, name, price, COALESCE(duration_minutes, 30), COALESCE(prepaid_charge_amount, 0)
+                FROM service 
                 WHERE category_id = ? AND is_active = 1 
                 ORDER BY display_order ASC, id ASC
             """, (cat_id,))
             services_rows = cursor.fetchall()
-            
+
             services_map[cat_name] = [
-                {"id": s_id, "name": s_name, "price": s_price, "edited": False, "deleted": False}
-                for s_id, s_name, s_price in services_rows
+                {
+                    "id": s_id,
+                    "name": s_name,
+                    "price": int(s_price or 0),
+                    "duration_minutes": int(s_dur or 30),
+                    "prepaid_charge_amount": int(s_prepaid or 0),
+                    "edited": False,
+                    "deleted": False,
+                }
+                for s_id, s_name, s_price, s_dur, s_prepaid in services_rows
             ]
 
         conn.close()
@@ -991,8 +1027,9 @@ class DBManager:
             for idx, cat in enumerate(categories_data):
                 cat_id = cat.get("id")
                 name = cat["name"]
-                
-                if name == "선결제" or cat.get("is_system") == 1:
+                is_prepaid = (name == "선결제" or cat.get("is_system") == 1)
+
+                if is_prepaid:
                     is_active = 1
                 else:
                     is_active = 0 if cat.get("deleted", False) else 1
@@ -1003,7 +1040,7 @@ class DBManager:
                     cursor.execute("""
                         INSERT INTO category (name, display_order, is_active, is_system)
                         VALUES (?, ?, ?, ?)
-                    """, (name, display_order, is_active, 1 if name == "선결제" else 0))
+                    """, (name, display_order, is_active, 1 if is_prepaid else 0))
                     cat["id"] = cursor.lastrowid
                 else:
                     cursor.execute("""
@@ -1015,29 +1052,42 @@ class DBManager:
             for cat in categories_data:
                 cat_id = cat.get("id")
                 cat_name = cat["name"]
+                is_prepaid = (cat_name == "선결제" or cat.get("is_system") == 1)
                 services = services_map.get(cat_name, [])
-                cat_deleted = cat.get("deleted", False) and cat_name != "선결제"
+                cat_deleted = cat.get("deleted", False) and not is_prepaid
 
                 for s_idx, svc in enumerate(services):
                     svc_id = svc.get("id")
                     svc_name = svc["name"]
-                    price = svc["price"]
+                    price = int(svc.get("price", 0))
+                    duration_minutes = 0 if is_prepaid else int(svc.get("duration_minutes", 30))
+                    prepaid_charge_amount = int(svc.get("prepaid_charge_amount", price)) if is_prepaid else 0
                     display_order = s_idx
                     
                     is_active = 0 if (svc.get("deleted", False) or cat_deleted) else 1
 
                     if svc_id is None:
                         cursor.execute("""
-                            INSERT INTO service (category_id, name, price, display_order, is_active)
-                            VALUES (?, ?, ?, ?, ?)
-                        """, (cat_id, svc_name, price, display_order, is_active))
+                            INSERT INTO service (
+                                category_id, name, price, duration_minutes,
+                                prepaid_charge_amount, display_order, is_active
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """, (cat_id, svc_name, price, duration_minutes, prepaid_charge_amount, display_order, is_active))
                         svc["id"] = cursor.lastrowid
                     else:
                         cursor.execute("""
                             UPDATE service
-                            SET category_id = ?, name = ?, price = ?, display_order = ?, is_active = ?, updated_at = datetime('now', 'localtime')
+                            SET category_id = ?,
+                                name = ?,
+                                price = ?,
+                                duration_minutes = ?,
+                                prepaid_charge_amount = ?,
+                                display_order = ?,
+                                is_active = ?,
+                                updated_at = datetime('now', 'localtime')
                             WHERE id = ?
-                        """, (cat_id, svc_name, price, display_order, is_active, svc_id))
+                        """, (cat_id, svc_name, price, duration_minutes, prepaid_charge_amount, display_order, is_active, svc_id))
 
             conn.commit()
             return True, "변경 사항이 성공적으로 저장되었습니다."
@@ -1153,7 +1203,6 @@ class DBManager:
                 res_designer_where = " AND r.user_id = ? "
                 params.append(int(designer_id))
 
-            # 1. 일별 총매출액, 실매출액(선결제·포인트 사용분 차감), 방문 고객수, 결제건
             cursor.execute(f"""
                 SELECT
                     strftime('%Y-%m-%d', v.visited_at) AS dt,
@@ -1176,7 +1225,6 @@ class DBManager:
                     "payment_count": int(r[4] or 0),
                 }
 
-            # 2. 일별 예약건수 (취소 제외)
             cursor.execute(f"""
                 SELECT
                     strftime('%Y-%m-%d', r.reserved_at) AS dt,
@@ -1454,7 +1502,7 @@ class DBManager:
             conn.close()
 
     def get_period_sales_analysis(self, start_date: str, end_date: str, designer_id: str = "all"):
-        """기간별 상세 매출 분석 (총 매출액, 실매출액, 시술자 수, 예약자 수, 결제수단별 금액+이용자 수, 평균 기준 추이 데이터 포함)"""
+        """기간별 상세 매출 분석"""
         conn = self.get_connection()
         cursor = conn.cursor()
         try:
@@ -1467,7 +1515,6 @@ class DBManager:
                 res_designer_where = " AND r.user_id = ? "
                 params.append(int(designer_id))
 
-            # 1. 총매출액, 실매출액(선결제·포인트 사용 제외), 시술자 수, 결제건, 시술시간
             cursor.execute(f"""
                 SELECT 
                     COALESCE(SUM(v.total_amount), 0),
@@ -1489,7 +1536,6 @@ class DBManager:
             v_used_point = int(sales_row[5] or 0)
             v_used_prepaid = int(sales_row[6] or 0)
 
-            # 2. 예약자 수 (취소 제외 유효 예약 건수)
             cursor.execute(f"""
                 SELECT COUNT(r.id)
                 FROM reservation r
@@ -1504,7 +1550,6 @@ class DBManager:
             avg_daily_sales = int(total_sales / days_span)
             avg_daily_net_sales = int(net_sales / days_span)
 
-            # 3. 매출 기여도
             if is_all_designers:
                 contribution = 100.0 if total_sales > 0 else 0.0
             else:
@@ -1519,7 +1564,6 @@ class DBManager:
                 else:
                     contribution = 100.0 if total_sales > 0 else 0.0
 
-            # 4. 결제 수단별 매출액 + 해당 수단 이용 고객 수(중복 제거)
             payments = {"카드": 0, "현금": 0, "선결제": 0, "포인트": 0}
             payment_users = {"카드": set(), "현금": set(), "선결제": set(), "포인트": set()}
 
@@ -1571,7 +1615,6 @@ class DBManager:
 
             payment_counts = {k: len(v) for k, v in payment_users.items()}
 
-            # 5. 추이 데이터
             trend_data = []
             if days_span == 1:
                 query_params = [start_date]
@@ -1795,7 +1838,7 @@ class DBManager:
 
     def get_reservations(self, start_date: str, end_date: str, designer_id: str = "all",
                          status: str = "all", query: str = ""):
-        """기간/디자이너/상태/검색어 조건별 예약 목록 조회 (삭제 고객 익명화 정보 포함 반영)"""
+        """기간/디자이너/상태/검색어 조건별 예약 목록 조회"""
         conn = self.get_connection()
         cursor = conn.cursor()
         try:
@@ -1953,7 +1996,7 @@ class DBManager:
                            user_id, service_summary: str, service_ids_json: str,
                            reserved_at_str: str, duration_minutes: int,
                            status: str, memo: str) -> tuple[bool, str]:
-        """기존 예약 수정 (정식 고객 연결 시 임시 guest_name/guest_phone 초기화)"""
+        """기존 예약 수정"""
         conn = self.get_connection()
         cursor = conn.cursor()
         try:
@@ -1997,7 +2040,7 @@ class DBManager:
             conn.close()
 
     def link_reservation_to_customer(self, reservation_id: int, customer_id: int) -> bool:
-        """미등록 고객 예약을 정식 고객 ID와 연결하고 임시 이름/연락처(guest_name, guest_phone)를 초기화"""
+        """미등록 고객 예약을 정식 고객 ID와 연결"""
         conn = self.get_connection()
         cursor = conn.cursor()
         try:
@@ -2019,7 +2062,7 @@ class DBManager:
             conn.close()
 
     def update_reservation_status(self, reservation_id: int, status: str) -> bool:
-        """예약 상태 단건 변경 (예약완료 / 방문완료 / 취소 / 노쇼)"""
+        """예약 상태 단건 변경"""
         conn = self.get_connection()
         cursor = conn.cursor()
         try:
