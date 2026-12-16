@@ -1,17 +1,94 @@
 import os
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
-    QFrame, QMenu, QDialog, QLineEdit, QSpinBox,
+    QFrame, QMenu, QDialog, QLineEdit, QSpinBox, QDoubleSpinBox,
     QScrollArea, QGridLayout, QApplication
 )
 from PySide6.QtCore import Qt, Signal, QMimeData, QPoint, QTimer
-from PySide6.QtGui import QFont, QWheelEvent, QDrag, QPixmap, QPainter, QPainterPath
+from PySide6.QtGui import QFont, QColor, QWheelEvent, QDrag, QPixmap, QPainter, QPen, QPainterPath, QFontMetrics
 from ui.theme import Colors, Styles
 from core.db_manager import DBManager
 
 
+def get_resource_arrow_path(direction: str = "down") -> str:
+    """프로젝트 루트의 resources 폴더에 깔끔한 화살표 PNG를 생성하고 절대 경로 반환"""
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    res_dir = os.path.join(project_root, "resources")
+    os.makedirs(res_dir, exist_ok=True)
+
+    file_path = os.path.join(res_dir, f"arrow_{direction}.png")
+    if not os.path.exists(file_path):
+        pixmap = QPixmap(24, 24)
+        pixmap.fill(Qt.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.Antialiasing)
+        pen = QPen(QColor("#444444"), 2)
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(pen)
+
+        if direction == "down":
+            painter.drawLine(5, 9, 12, 16)
+            painter.drawLine(12, 16, 19, 9)
+        elif direction == "up":
+            painter.drawLine(5, 15, 12, 8)
+            painter.drawLine(12, 8, 19, 15)
+
+        painter.end()
+        pixmap.save(file_path, "PNG")
+
+    return file_path.replace("\\", "/")
+
+
+def get_unified_spin_style(widget_type: str = "QSpinBox", height: int = 32) -> str:
+    """시술 시간 입력창과 동일한 커스텀 위/아래 화살표 스핀박스 스타일"""
+    arrow_up = get_resource_arrow_path("up")
+    arrow_down = get_resource_arrow_path("down")
+    btn_h = max(14, height // 2)
+    return f"""
+        {widget_type} {{
+            border: 1.5px solid #C0C0C0;
+            border-radius: 6px;
+            background-color: #FAFAFA;
+            color: #000000;
+            padding-left: 8px;
+            padding-right: 22px;
+        }}
+        {widget_type}:focus {{
+            border: 1.5px solid {Colors.PRIMARY};
+            background-color: #FFFFFF;
+        }}
+        {widget_type}::up-button {{
+            subcontrol-origin: border;
+            subcontrol-position: top right;
+            width: 20px;
+            height: {btn_h}px;
+            border: none;
+            background: transparent;
+        }}
+        {widget_type}::up-arrow {{
+            image: url("{arrow_up}");
+            width: 10px;
+            height: 10px;
+        }}
+        {widget_type}::down-button {{
+            subcontrol-origin: border;
+            subcontrol-position: bottom right;
+            width: 20px;
+            height: {btn_h}px;
+            border: none;
+            background: transparent;
+        }}
+        {widget_type}::down-arrow {{
+            image: url("{arrow_down}");
+            width: 10px;
+            height: 10px;
+        }}
+    """
+
+
 # -------------------------------------------------------------
-# 1. 마우스 스크롤 헬퍼 클래스
+# 1. 마우스 스크롤 헬퍼 클래스 (커스텀 스크롤바 스타일 적용)
 # -------------------------------------------------------------
 class HorizontalScrollArea(QScrollArea):
     """마우스 휠 조작 시 좌/우(가로)로 스크롤되는 커스텀 ScrollArea"""
@@ -29,9 +106,11 @@ class HorizontalScrollArea(QScrollArea):
                 height: 6px;
                 background: #E5E7EB;
                 border-radius: 3px;
+                margin: 0px;
             }
             QScrollBar::handle:horizontal {
                 background: #B0B0B0;
+                min-width: 24px;
                 border-radius: 3px;
             }
             QScrollBar::handle:horizontal:hover {
@@ -39,6 +118,10 @@ class HorizontalScrollArea(QScrollArea):
             }
             QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
                 width: 0px;
+                background: none;
+            }
+            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+                background: none;
             }
         """)
 
@@ -59,28 +142,38 @@ class VerticalScrollArea(QScrollArea):
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.setStyleSheet("""
-            QScrollArea {
-                border: none;
-                background-color: #FFFFFF;
-                border-radius: 8px;
-            }
+        v_scroll_qss = """
             QScrollBar:vertical {
-                width: 6px;
-                background: #E5E7EB;
-                border-radius: 3px;
+                width: 8px;
+                background: #EAEAEA;
+                border-radius: 4px;
+                margin: 2px 0px 2px 0px;
             }
             QScrollBar::handle:vertical {
                 background: #B0B0B0;
-                border-radius: 3px;
+                min-height: 25px;
+                border-radius: 4px;
             }
             QScrollBar::handle:vertical:hover {
                 background: #0C604F;
             }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
                 height: 0px;
+                background: none;
             }
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+                background: none;
+            }
+        """
+        self.setStyleSheet(f"""
+            QScrollArea {{
+                border: none;
+                background-color: #FFFFFF;
+                border-radius: 8px;
+            }}
+            {v_scroll_qss}
         """)
+        self.verticalScrollBar().setStyleSheet(v_scroll_qss)
 
 
 # -------------------------------------------------------------
@@ -145,14 +238,12 @@ class CustomAlertDialog(QDialog):
 
 
 class CustomInputDialog(QDialog):
-    """카테고리/시술 입력용 맞춤형 모달 팝업"""
-    def __init__(self, title: str, label_text: str, default_text: str = "", is_price: bool = False, default_price: int = 1000, parent=None):
+    """카테고리 입력용 맞춤형 모달 팝업 (최대 10자 제한)"""
+    def __init__(self, title: str, label_text: str, default_text: str = "", parent=None):
         super().__init__(parent)
         self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFixedSize(400, 230)
-
-        self.is_price = is_price
 
         outer_layout = QVBoxLayout(self)
         outer_layout.setContentsMargins(5, 5, 5, 5)
@@ -175,45 +266,24 @@ class CustomInputDialog(QDialog):
         lbl_info.setAlignment(Qt.AlignCenter)
         c_layout.addWidget(lbl_info)
 
-        if not is_price:
-            self.input_widget = QLineEdit(default_text, container)
-            self.input_widget.setPlaceholderText("명칭을 입력하세요")
-            self.input_widget.setFixedHeight(40)
-            self.input_widget.setStyleSheet(f"""
-                QLineEdit {{
-                    border: 1.5px solid {Colors.BORDER};
-                    border-radius: 6px;
-                    padding: 8px 12px;
-                    font-size: 13px;
-                    color: #000000;
-                    background-color: #FAFAFA;
-                }}
-                QLineEdit:focus {{
-                    border: 1.5px solid {Colors.PRIMARY};
-                    background-color: #FFFFFF;
-                }}
-            """)
-        else:
-            self.input_widget = QSpinBox(container)
-            self.input_widget.setRange(0, 10000000)
-            self.input_widget.setSingleStep(1000)
-            self.input_widget.setValue(default_price)
-            self.input_widget.setFixedHeight(40)
-            self.input_widget.setStyleSheet(f"""
-                QSpinBox {{
-                    border: 1.5px solid {Colors.BORDER};
-                    border-radius: 6px;
-                    padding: 8px 12px;
-                    font-size: 13px;
-                    color: #000000;
-                    background-color: #FAFAFA;
-                }}
-                QSpinBox:focus {{
-                    border: 1.5px solid {Colors.PRIMARY};
-                    background-color: #FFFFFF;
-                }}
-            """)
-
+        self.input_widget = QLineEdit(default_text, container)
+        self.input_widget.setMaxLength(10)
+        self.input_widget.setPlaceholderText("명칭을 입력하세요 (최대 10자)")
+        self.input_widget.setFixedHeight(40)
+        self.input_widget.setStyleSheet(f"""
+            QLineEdit {{
+                border: 1.5px solid {Colors.BORDER};
+                border-radius: 6px;
+                padding: 8px 12px;
+                font-size: 13px;
+                color: #000000;
+                background-color: #FAFAFA;
+            }}
+            QLineEdit:focus {{
+                border: 1.5px solid {Colors.PRIMARY};
+                background-color: #FFFFFF;
+            }}
+        """)
         c_layout.addWidget(self.input_widget)
 
         btn_layout = QHBoxLayout()
@@ -261,18 +331,26 @@ class CustomInputDialog(QDialog):
         outer_layout.addWidget(container)
 
     def get_value(self):
-        if not self.is_price:
-            return self.input_widget.text().strip()
-        return self.input_widget.value()
+        return self.input_widget.text().strip()
 
 
 class CustomServiceEditDialog(QDialog):
-    """시술 명칭 및 가격 통합 수정 맞춤형 모달 팝업"""
-    def __init__(self, default_name: str, default_price: int, parent=None):
+    """시술 / 선결제 상품 추가 및 수정 통합 모달 팝업 (명칭 최대 14자 제한)"""
+    def __init__(
+        self,
+        title_text: str,
+        is_prepaid: bool = False,
+        default_name: str = "",
+        default_price: int = 10000,
+        default_duration: int = 30,
+        default_prepaid_charge: int = 10000,
+        parent=None
+    ):
         super().__init__(parent)
+        self.is_prepaid = is_prepaid
         self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(400, 270)
+        self.setFixedSize(430, 355)
 
         outer_layout = QVBoxLayout(self)
         outer_layout.setContentsMargins(5, 5, 5, 5)
@@ -286,20 +364,19 @@ class CustomServiceEditDialog(QDialog):
             }
         """)
         c_layout = QVBoxLayout(container)
-        c_layout.setContentsMargins(25, 25, 25, 20)
-        c_layout.setSpacing(14)
+        c_layout.setContentsMargins(28, 24, 28, 22)
+        c_layout.setSpacing(12)
 
-        lbl_info = QLabel("시술 정보를 수정합니다", container)
+        lbl_info = QLabel(title_text, container)
         lbl_info.setFont(QFont("Inter", 13, QFont.Bold))
         lbl_info.setStyleSheet("color: #000000; border: none; background: transparent;")
         lbl_info.setAlignment(Qt.AlignCenter)
         c_layout.addWidget(lbl_info)
 
-        self.txt_name = QLineEdit(default_name, container)
-        self.txt_name.setFixedHeight(38)
-        self.txt_name.setStyleSheet(f"""
+        field_label_style = "color: #333333; font-size: 11px; font-weight: bold; border: none; background: transparent;"
+        line_input_style = f"""
             QLineEdit {{
-                border: 1.5px solid {Colors.BORDER};
+                border: 1.5px solid #C0C0C0;
                 border-radius: 6px;
                 padding: 6px 12px;
                 font-size: 13px;
@@ -310,29 +387,67 @@ class CustomServiceEditDialog(QDialog):
                 border: 1.5px solid {Colors.PRIMARY};
                 background-color: #FFFFFF;
             }}
-        """)
+        """
+        spin_input_style = get_unified_spin_style("QSpinBox", height=38) + """
+            QSpinBox {
+                font-size: 13px;
+                padding-left: 12px;
+            }
+        """
+
+        # 1. 명칭 입력 (최대 14자 제한)
+        lbl_name = QLabel("상품 명칭 (최대 14자)" if is_prepaid else "시술 명칭 (최대 14자)", container)
+        lbl_name.setStyleSheet(field_label_style)
+        c_layout.addWidget(lbl_name)
+
+        self.txt_name = QLineEdit(default_name, container)
+        self.txt_name.setMaxLength(14)
+        self.txt_name.setPlaceholderText("예: 30만원권" if is_prepaid else "예: 여성 커트")
+        self.txt_name.setFixedHeight(38)
+        self.txt_name.setStyleSheet(line_input_style)
         c_layout.addWidget(self.txt_name)
 
+        # 2. 가격(결제 금액) 입력
+        lbl_price = QLabel("결제 금액 (원)" if is_prepaid else "시술 가격 (원)", container)
+        lbl_price.setStyleSheet(field_label_style)
+        c_layout.addWidget(lbl_price)
+
         self.spn_price = QSpinBox(container)
-        self.spn_price.setRange(0, 10000000)
-        self.spn_price.setSingleStep(1000)
+        self.spn_price.setRange(0, 100000000)
+        self.spn_price.setSingleStep(10000 if is_prepaid else 1000)
         self.spn_price.setValue(default_price)
+        self.spn_price.setSuffix(" 원")
         self.spn_price.setFixedHeight(38)
-        self.spn_price.setStyleSheet(f"""
-            QSpinBox {{
-                border: 1.5px solid {Colors.BORDER};
-                border-radius: 6px;
-                padding: 6px 12px;
-                font-size: 13px;
-                color: #000000;
-                background-color: #FAFAFA;
-            }}
-            QSpinBox:focus {{
-                border: 1.5px solid {Colors.PRIMARY};
-                background-color: #FFFFFF;
-            }}
-        """)
+        self.spn_price.setStyleSheet(spin_input_style)
         c_layout.addWidget(self.spn_price)
+
+        # 3. 선결제 적립 금액 또는 일반 시술 시간(분)
+        if is_prepaid:
+            lbl_extra = QLabel("선결제 적립 금액 (원) - 실제 충전될 금액", container)
+            lbl_extra.setStyleSheet(field_label_style)
+            c_layout.addWidget(lbl_extra)
+
+            self.spn_extra = QSpinBox(container)
+            self.spn_extra.setRange(0, 100000000)
+            self.spn_extra.setSingleStep(10000)
+            self.spn_extra.setValue(default_prepaid_charge)
+            self.spn_extra.setSuffix(" 원")
+        else:
+            lbl_extra = QLabel("시술 시간 (분)", container)
+            lbl_extra.setStyleSheet(field_label_style)
+            c_layout.addWidget(lbl_extra)
+
+            self.spn_extra = QSpinBox(container)
+            self.spn_extra.setRange(5, 600)
+            self.spn_extra.setSingleStep(10)
+            self.spn_extra.setValue(default_duration if default_duration > 0 else 30)
+            self.spn_extra.setSuffix(" 분")
+
+        self.spn_extra.setFixedHeight(38)
+        self.spn_extra.setStyleSheet(spin_input_style)
+        c_layout.addWidget(self.spn_extra)
+
+        c_layout.addSpacing(4)
 
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(12)
@@ -353,7 +468,7 @@ class CustomServiceEditDialog(QDialog):
                 background-color: #F2F9F7;
             }}
         """)
-        self.btn_confirm.clicked.connect(self.accept)
+        self.btn_confirm.clicked.connect(self.validate_and_accept)
 
         self.btn_cancel = QPushButton("취소", container)
         self.btn_cancel.setFixedSize(130, 42)
@@ -378,8 +493,19 @@ class CustomServiceEditDialog(QDialog):
 
         outer_layout.addWidget(container)
 
+    def validate_and_accept(self):
+        if not self.txt_name.text().strip():
+            CustomAlertDialog("입력 오류", "명칭을 입력해 주세요.", self).exec()
+            return
+        self.accept()
+
     def get_data(self):
-        return self.txt_name.text().strip(), self.spn_price.value()
+        name = self.txt_name.text().strip()
+        price = self.spn_price.value()
+        extra_val = self.spn_extra.value()
+        if self.is_prepaid:
+            return name, price, 0, extra_val
+        return name, price, extra_val, 0
 
 
 # -------------------------------------------------------------
@@ -526,7 +652,7 @@ class BaseCard(QFrame):
 
 
 class CategoryCard(BaseCard):
-    """상단 카테고리 카드 ('선결제' 수정/삭제 보호 적용)"""
+    """상단 카테고리 카드 (고정 크기 + 말줄임 + 툴팁)"""
     selected = Signal(object)
 
     def __init__(self, category_name: str, index: int, is_edited: bool = False, is_deleted: bool = False, is_system: bool = False, parent=None):
@@ -541,14 +667,21 @@ class CategoryCard(BaseCard):
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setContentsMargins(6, 4, 6, 4)
         layout.setAlignment(Qt.AlignCenter)
 
-        self.lbl_name = QLabel(self.name, self)
+        self.lbl_name = QLabel(self)
         self.lbl_name.setAlignment(Qt.AlignCenter)
         self.lbl_name.setFont(QFont("Inter", 12, QFont.Bold))
         self.lbl_name.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self._apply_elided_title()
         layout.addWidget(self.lbl_name)
+
+    def _apply_elided_title(self):
+        fm = QFontMetrics(self.lbl_name.font())
+        elided = fm.elidedText(self.name, Qt.ElideRight, 86)
+        self.lbl_name.setText(elided)
+        self.setToolTip(self.name)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
@@ -568,7 +701,7 @@ class CategoryCard(BaseCard):
                 return
             if new_name and new_name != self.name:
                 self.name = new_name
-                self.lbl_name.setText(self.name)
+                self._apply_elided_title()
                 self.is_edited = True
                 self.update_style()
                 self.updated.emit()
@@ -607,7 +740,7 @@ class CategoryCard(BaseCard):
 
 
 class CategoryBadgeTab(BaseCard):
-    """하단 카테고리 탭 뱃지 ('선결제' 수정/삭제 보호 적용)"""
+    """하단 카테고리 탭 뱃지 (고정 크기 + 말줄임 + 툴팁)"""
     selected = Signal(object)
 
     def __init__(self, category_name: str, index: int, is_edited: bool = False, is_deleted: bool = False, is_system: bool = False, parent=None):
@@ -616,20 +749,27 @@ class CategoryBadgeTab(BaseCard):
         self.is_edited = is_edited
         self.is_deleted = is_deleted
         self.is_system = is_system or (category_name == "선결제")
-        self.setFixedSize(80, 48)
+        self.setFixedSize(84, 48)
         self.setup_ui()
         self.update_style()
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setContentsMargins(6, 4, 6, 4)
         layout.setAlignment(Qt.AlignCenter)
 
-        self.lbl_name = QLabel(self.name, self)
+        self.lbl_name = QLabel(self)
         self.lbl_name.setAlignment(Qt.AlignCenter)
         self.lbl_name.setFont(QFont("Inter", 11, QFont.Bold))
         self.lbl_name.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self._apply_elided_title()
         layout.addWidget(self.lbl_name)
+
+    def _apply_elided_title(self):
+        fm = QFontMetrics(self.lbl_name.font())
+        elided = fm.elidedText(self.name, Qt.ElideRight, 70)
+        self.lbl_name.setText(elided)
+        self.setToolTip(self.name)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
@@ -649,7 +789,7 @@ class CategoryBadgeTab(BaseCard):
                 return
             if new_name and new_name != self.name:
                 self.name = new_name
-                self.lbl_name.setText(self.name)
+                self._apply_elided_title()
                 self.is_edited = True
                 self.update_style()
                 self.updated.emit()
@@ -688,45 +828,106 @@ class CategoryBadgeTab(BaseCard):
 
 
 class ServiceCard(BaseCard):
-    """시술 항목 카드"""
+    """시술 항목 카드 (고정 크기 + 긴 텍스트 말줄임(…) + 마우스 오버 툴팁)"""
 
-    def __init__(self, service_name: str, price: int, index: int, is_edited: bool = False, is_deleted: bool = False, parent=None):
+    def __init__(
+        self,
+        service_name: str,
+        price: int,
+        index: int,
+        is_prepaid: bool = False,
+        duration_minutes: int = 30,
+        prepaid_charge_amount: int = 0,
+        is_edited: bool = False,
+        is_deleted: bool = False,
+        parent=None
+    ):
         super().__init__("service", index, parent)
         self.name = service_name
         self.price = price
+        self.is_prepaid = is_prepaid
+        self.duration_minutes = duration_minutes
+        self.prepaid_charge_amount = prepaid_charge_amount
         self.is_edited = is_edited
         self.is_deleted = is_deleted
-        self.setFixedSize(120, 80)
+        self.setFixedSize(130, 86)
         self.setup_ui()
         self.update_style()
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setContentsMargins(8, 6, 8, 6)
         layout.setAlignment(Qt.AlignCenter)
-        layout.setSpacing(4)
+        layout.setSpacing(3)
 
-        self.lbl_name = QLabel(self.name, self)
+        self.lbl_name = QLabel(self)
         self.lbl_name.setAlignment(Qt.AlignCenter)
         self.lbl_name.setFont(QFont("Inter", 11, QFont.Bold))
         self.lbl_name.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.lbl_name)
 
-        self.lbl_price = QLabel(f"{self.price:,}", self)
+        self.lbl_price = QLabel(f"{self.price:,}원", self)
         self.lbl_price.setAlignment(Qt.AlignCenter)
         self.lbl_price.setFont(QFont("Inter", 10))
         self.lbl_price.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.lbl_price)
 
+        self.lbl_sub = QLabel(self._format_sub_text(), self)
+        self.lbl_sub.setAlignment(Qt.AlignCenter)
+        self.lbl_sub.setFont(QFont("Inter", 9, QFont.Bold))
+        self.lbl_sub.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        layout.addWidget(self.lbl_sub)
+
+        self._refresh_text_and_tooltip()
+
+    def _format_sub_text(self) -> str:
+        if self.is_prepaid:
+            return f"적립: {self.prepaid_charge_amount:,}원"
+        return f"시술시간: {self.duration_minutes}분"
+
+    def _refresh_text_and_tooltip(self):
+        fm = QFontMetrics(self.lbl_name.font())
+        elided_name = fm.elidedText(self.name, Qt.ElideRight, 112)
+        self.lbl_name.setText(elided_name)
+        self.lbl_price.setText(f"{self.price:,}원")
+        self.lbl_sub.setText(self._format_sub_text())
+
+        if self.is_prepaid:
+            self.setToolTip(
+                f"{self.name}\n결제 금액: {self.price:,}원\n적립 금액: {self.prepaid_charge_amount:,}원"
+            )
+        else:
+            self.setToolTip(
+                f"{self.name}\n시술 가격: {self.price:,}원\n시술 시간: {self.duration_minutes}분"
+            )
+
     def on_edit(self):
-        dlg = CustomServiceEditDialog(self.name, self.price, parent=self)
+        title = "선결제 상품 정보를 수정합니다" if self.is_prepaid else "시술 정보를 수정합니다"
+        dlg = CustomServiceEditDialog(
+            title_text=title,
+            is_prepaid=self.is_prepaid,
+            default_name=self.name,
+            default_price=self.price,
+            default_duration=self.duration_minutes,
+            default_prepaid_charge=self.prepaid_charge_amount,
+            parent=self
+        )
         if dlg.exec_() == QDialog.Accepted:
-            new_name, new_price = dlg.get_data()
-            if new_name and (new_name != self.name or new_price != self.price):
+            new_name, new_price, new_dur, new_charge = dlg.get_data()
+            changed = (
+                new_name != self.name
+                or new_price != self.price
+                or new_dur != self.duration_minutes
+                or new_charge != self.prepaid_charge_amount
+            )
+            if new_name and changed:
                 self.name = new_name
                 self.price = new_price
-                self.lbl_name.setText(self.name)
-                self.lbl_price.setText(f"{self.price:,}")
+                self.duration_minutes = new_dur
+                self.prepaid_charge_amount = new_charge
+
+                self._refresh_text_and_tooltip()
+
                 self.is_edited = True
                 self.update_style()
                 self.updated.emit()
@@ -737,9 +938,11 @@ class ServiceCard(BaseCard):
         if self.is_deleted:
             bg_color = Colors.GRAY
             text_color = Colors.TEXT_MUTED
+            sub_color = Colors.TEXT_MUTED
         else:
             bg_color = Colors.PRIMARY
             text_color = Colors.WHITE
+            sub_color = "#D1FAE5"
 
         self.setStyleSheet(f"""
             ServiceCard {{
@@ -753,6 +956,7 @@ class ServiceCard(BaseCard):
                 border: none;
             }}
         """)
+        self.lbl_sub.setStyleSheet(f"color: {sub_color}; background: transparent; border: none;")
 
 
 class AddCardButton(QFrame):
@@ -761,7 +965,7 @@ class AddCardButton(QFrame):
 
     def __init__(self, title_text: str, parent=None):
         super().__init__(parent)
-        self.setFixedSize(100 if "카테고리" in title_text else 120, 70 if "카테고리" in title_text else 80)
+        self.setFixedSize(100 if "카테고리" in title_text else 130, 70 if "카테고리" in title_text else 86)
         self.setCursor(Qt.PointingHandCursor)
         self.setStyleSheet(f"""
             AddCardButton {{
@@ -861,7 +1065,7 @@ class DropAreaWidget(QFrame):
 
 
 # -------------------------------------------------------------
-# 5. 설정 > 시술 카테고리 관리 메인 뷰
+# 5. 설정 > 시술 카테고리 및 포인트 적립률 관리 메인 뷰
 # -------------------------------------------------------------
 class SettingsCategoryView(QWidget):
     """설정 > 시술 카테고리 관리 뷰"""
@@ -870,7 +1074,6 @@ class SettingsCategoryView(QWidget):
         super().__init__()
         self.db_manager = DBManager()
         
-        # DB에서 기존 저장 데이터 로드
         self.categories_data, self.services_map = self.db_manager.fetch_active_categories_and_services()
         self.current_category = self.categories_data[0]["name"] if self.categories_data else None
         self.original_state = self._get_current_state_snapshot()
@@ -880,9 +1083,47 @@ class SettingsCategoryView(QWidget):
         self.service_widgets = []
 
         self.setup_ui()
+        self.load_general_point_rate()
+
+    def load_data(self):
+        """사이드바 진입 시 최신 카테고리/시술 목록 및 전역 적립률 새로고침"""
+        self.categories_data, self.services_map = self.db_manager.fetch_active_categories_and_services()
+        if self.categories_data:
+            valid_names = [c["name"] for c in self.categories_data]
+            if self.current_category not in valid_names:
+                self.current_category = valid_names[0]
+        else:
+            self.current_category = None
+
+        self.original_state = self._get_current_state_snapshot()
+        self.set_save_button_dirty(False)
+        self.render_categories()
+        self.render_services()
+        self.load_general_point_rate()
+
+    def load_general_point_rate(self):
+        """DB settings 테이블에서 일반 시술 공통 포인트 적립률 로드"""
+        try:
+            rate_str = self.db_manager.get_setting("point_rate_general", "10")
+            self.spn_point_rate.setValue(float(rate_str))
+        except ValueError:
+            self.spn_point_rate.setValue(10.0)
+
+    def on_save_point_rate(self):
+        """일반 시술 포인트 적립률 전역 저장"""
+        rate_val = round(self.spn_point_rate.value(), 1)
+        val_to_save = str(int(rate_val)) if rate_val.is_integer() else str(rate_val)
+        if self.db_manager.set_setting("point_rate_general", val_to_save):
+            CustomAlertDialog(
+                "저장 완료",
+                f"일반 시술 포인트 적립률이 {val_to_save}%로 저장되었습니다.\n(선결제 상품 결제 시에는 포인트가 적립되지 않습니다.)",
+                self
+            ).exec()
+        else:
+            CustomAlertDialog("저장 실패", "포인트 적립률 저장 중 오류가 발생했습니다.", self).exec()
 
     def _get_current_state_snapshot(self):
-        """현재 카테고리/시술 데이터의 상태 스냅샷 반환 (순서, 이름, 가격, 수정/삭제 플래그 포함)"""
+        """현재 카테고리/시술 데이터의 상태 스냅샷 반환"""
         cat_snapshot = [
             (
                 c.get("id"),
@@ -901,6 +1142,8 @@ class SettingsCategoryView(QWidget):
                     s.get("id"),
                     s.get("name"),
                     s.get("price"),
+                    s.get("duration_minutes", 30),
+                    s.get("prepaid_charge_amount", 0),
                     bool(s.get("edited", False)),
                     bool(s.get("deleted", False)),
                 )
@@ -910,13 +1153,69 @@ class SettingsCategoryView(QWidget):
 
     def setup_ui(self):
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(30, 20, 30, 20)
-        main_layout.setSpacing(15)
+        main_layout.setContentsMargins(30, 18, 30, 18)
+        main_layout.setSpacing(12)
+
+        # 0. 상단 일반 시술 포인트 적립률 설정 바 (우측 상단 정렬)
+        rate_bar = QFrame(self)
+        rate_bar.setStyleSheet(f"""
+            QFrame {{
+                background-color: #FFFFFF;
+                border: 1.5px solid {Colors.PRIMARY};
+                border-radius: 8px;
+            }}
+        """)
+        rate_layout = QHBoxLayout(rate_bar)
+        rate_layout.setContentsMargins(16, 8, 16, 8)
+        rate_layout.setSpacing(10)
+
+        lbl_rate_desc = QLabel("일반 시술 결제 시 기본 적립되는 포인트 비율을 설정합니다. (선결제 충전 시 미적립)", rate_bar)
+        lbl_rate_desc.setFont(QFont("Inter", 10, QFont.Bold))
+        lbl_rate_desc.setStyleSheet("color: #555555; border: none; background: transparent;")
+        rate_layout.addWidget(lbl_rate_desc)
+
+        rate_layout.addStretch()
+
+        lbl_rate_title = QLabel("포인트 적립률 :", rate_bar)
+        lbl_rate_title.setFont(QFont("Inter", 11, QFont.Bold))
+        lbl_rate_title.setStyleSheet("color: #000000; border: none; background: transparent;")
+        rate_layout.addWidget(lbl_rate_title)
+
+        self.spn_point_rate = QDoubleSpinBox(rate_bar)
+        self.spn_point_rate.setRange(0.0, 100.0)
+        self.spn_point_rate.setDecimals(1)
+        self.spn_point_rate.setSingleStep(1.0)
+        self.spn_point_rate.setSuffix(" %")
+        self.spn_point_rate.setFixedSize(102, 32)
+        self.spn_point_rate.setAlignment(Qt.AlignCenter)
+        self.spn_point_rate.setFont(QFont("Inter", 11, QFont.Bold))
+        self.spn_point_rate.setStyleSheet(get_unified_spin_style("QDoubleSpinBox", height=32))
+        rate_layout.addWidget(self.spn_point_rate)
+
+        self.btn_save_rate = QPushButton("적립률 저장", rate_bar)
+        self.btn_save_rate.setFixedSize(96, 32)
+        self.btn_save_rate.setCursor(Qt.PointingHandCursor)
+        self.btn_save_rate.setFont(QFont("Inter", 10, QFont.Bold))
+        self.btn_save_rate.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.PRIMARY};
+                color: #FFFFFF;
+                border: none;
+                border-radius: 6px;
+            }}
+            QPushButton:hover {{
+                background-color: {Colors.PRIMARY_HOVER};
+            }}
+        """)
+        self.btn_save_rate.clicked.connect(self.on_save_point_rate)
+        rate_layout.addWidget(self.btn_save_rate)
+
+        main_layout.addWidget(rate_bar)
 
         # 1. 상단 가이드 영역
         top_section = QWidget(self)
         top_layout = QHBoxLayout(top_section)
-        top_layout.setContentsMargins(0, 5, 0, 5)
+        top_layout.setContentsMargins(0, 2, 0, 2)
 
         lbl_title = QLabel("설명", top_section)
         lbl_title.setFont(QFont("Inter", 13, QFont.Bold))
@@ -982,7 +1281,7 @@ class SettingsCategoryView(QWidget):
         # 2. 카테고리 영역
         cat_section = QWidget(self)
         cat_layout = QHBoxLayout(cat_section)
-        cat_layout.setContentsMargins(0, 5, 0, 5)
+        cat_layout.setContentsMargins(0, 4, 0, 4)
 
         lbl_cat_header = QLabel("카테고리", cat_section)
         lbl_cat_header.setFont(QFont("Inter", 13, QFont.Bold))
@@ -1014,7 +1313,7 @@ class SettingsCategoryView(QWidget):
         # 3. 시술 영역
         svc_section = QWidget(self)
         svc_layout = QHBoxLayout(svc_section)
-        svc_layout.setContentsMargins(0, 5, 0, 5)
+        svc_layout.setContentsMargins(0, 4, 0, 4)
 
         lbl_svc_header = QLabel("시술", svc_section)
         lbl_svc_header.setFont(QFont("Inter", 13, QFont.Bold))
@@ -1025,7 +1324,7 @@ class SettingsCategoryView(QWidget):
         svc_outer_container = QFrame(svc_section)
         svc_outer_container.setStyleSheet("background-color: #E5E7EB; border-radius: 8px;")
         svc_outer_layout = QVBoxLayout(svc_outer_container)
-        svc_outer_layout.setContentsMargins(15, 15, 15, 15)
+        svc_outer_layout.setContentsMargins(15, 12, 15, 12)
         svc_outer_layout.setSpacing(10)
 
         # 3.1 카테고리 탭 뱃지 영역
@@ -1122,6 +1421,16 @@ class SettingsCategoryView(QWidget):
         super().resizeEvent(event)
         self.render_services()
 
+    def _is_current_category_prepaid(self) -> bool:
+        if not self.current_category:
+            return False
+        if self.current_category == "선결제":
+            return True
+        for cat in self.categories_data:
+            if cat.get("name") == self.current_category:
+                return bool(cat.get("is_system", False) or cat.get("name") == "선결제")
+        return False
+
     def on_item_reordered(self, target_type: str, src_idx: int, target_idx: int):
         if src_idx == target_idx or src_idx < 0 or target_idx < 0:
             return
@@ -1199,7 +1508,14 @@ class SettingsCategoryView(QWidget):
             self.badge_widgets.append(badge)
 
     def sync_cat_data(self, cat_info, card_widget):
-        cat_info["name"] = card_widget.name
+        old_name = cat_info["name"]
+        new_name = card_widget.name
+        if old_name != new_name and old_name in self.services_map:
+            self.services_map[new_name] = self.services_map.pop(old_name)
+            if self.current_category == old_name:
+                self.current_category = new_name
+
+        cat_info["name"] = new_name
         cat_info["edited"] = card_widget.is_edited
         cat_info["deleted"] = card_widget.is_deleted
         
@@ -1214,11 +1530,10 @@ class SettingsCategoryView(QWidget):
     def get_calculated_columns(self) -> int:
         viewport_w = self.svc_scroll_area.viewport().width()
         
-        # 레이아웃 미계산으로 인한 초기 뷰포트 측정 오류 시 기본 5열 반환
         if viewport_w < 300:
             return 5
 
-        card_w = 120
+        card_w = 130
         spacing = 12
         margins = 30
         avail_w = viewport_w - margins
@@ -1235,8 +1550,10 @@ class SettingsCategoryView(QWidget):
         self.service_widgets.clear()
 
         cols = self.get_calculated_columns()
+        is_prepaid = self._is_current_category_prepaid()
 
-        btn_add_svc = AddCardButton("시술 추가", self)
+        btn_title = "선결제 상품 추가" if is_prepaid else "시술 추가"
+        btn_add_svc = AddCardButton(btn_title, self)
         btn_add_svc.clicked.connect(self.on_add_service)
         self.svc_cards_layout.addWidget(btn_add_svc, 0, 0)
 
@@ -1253,6 +1570,9 @@ class SettingsCategoryView(QWidget):
                 service_name=svc_data["name"], 
                 price=svc_data["price"], 
                 index=idx,
+                is_prepaid=is_prepaid,
+                duration_minutes=svc_data.get("duration_minutes", 30),
+                prepaid_charge_amount=svc_data.get("prepaid_charge_amount", svc_data["price"]),
                 is_edited=svc_data.get("edited", False), 
                 is_deleted=svc_data.get("deleted", False), 
                 parent=self
@@ -1266,6 +1586,8 @@ class SettingsCategoryView(QWidget):
     def sync_svc_data(self, svc_data, card_widget):
         svc_data["name"] = card_widget.name
         svc_data["price"] = card_widget.price
+        svc_data["duration_minutes"] = card_widget.duration_minutes
+        svc_data["prepaid_charge_amount"] = card_widget.prepaid_charge_amount
         svc_data["edited"] = card_widget.is_edited
         svc_data["deleted"] = card_widget.is_deleted
         self.check_changes_modified()
@@ -1297,22 +1619,34 @@ class SettingsCategoryView(QWidget):
             CustomAlertDialog("경고", "시술을 추가할 카테고리를 먼저 선택하거나 생성해 주세요.", self).exec()
             return
 
-        dlg_name = CustomInputDialog("시술 추가", f"[{self.current_category}] 새 시술 명칭을 입력하세요", parent=self)
-        if dlg_name.exec_() == QDialog.Accepted:
-            name = dlg_name.get_value()
-            if not name:
-                return
+        is_prepaid = self._is_current_category_prepaid()
+        title = f"[{self.current_category}] 선결제 상품 추가" if is_prepaid else f"[{self.current_category}] 새 시술 추가"
 
-            dlg_price = CustomInputDialog("시술 가격 입력", "시술 가격(원)을 입력하세요", is_price=True, default_price=1000, parent=self)
-            if dlg_price.exec_() == QDialog.Accepted:
-                price = dlg_price.get_value()
-                new_service = {"name": name, "price": price, "edited": True, "deleted": False}
-                if self.current_category not in self.services_map:
-                    self.services_map[self.current_category] = []
-                
-                self.services_map[self.current_category].append(new_service)
-                self.render_services()
-                self.check_changes_modified()
+        dlg = CustomServiceEditDialog(
+            title_text=title,
+            is_prepaid=is_prepaid,
+            default_name="",
+            default_price=100000 if is_prepaid else 15000,
+            default_duration=30,
+            default_prepaid_charge=110000 if is_prepaid else 0,
+            parent=self
+        )
+        if dlg.exec_() == QDialog.Accepted:
+            name, price, duration_minutes, prepaid_charge_amount = dlg.get_data()
+            new_service = {
+                "name": name,
+                "price": price,
+                "duration_minutes": duration_minutes,
+                "prepaid_charge_amount": prepaid_charge_amount,
+                "edited": True,
+                "deleted": False,
+            }
+            if self.current_category not in self.services_map:
+                self.services_map[self.current_category] = []
+            
+            self.services_map[self.current_category].append(new_service)
+            self.render_services()
+            self.check_changes_modified()
 
     def on_save_all(self):
         """'변경 사항 모두 저장' 버튼 클릭 시 SQLite 트랜잭션 일괄 저장 실행"""

@@ -15,7 +15,6 @@ from ui.sales_cancel_view import SalesCancelView
 from ui.sales_analytics_view import SalesAnalyticsView
 from ui.settings_google_view import SettingsGoogleView
 from ui.settings_category_view import SettingsCategoryView
-from ui.settings_point_view import SettingsPointView  
 from ui.settings_designer_view import SettingsDesignerView
 from ui.settings_backup_restore import SettingsBackupRestoreView
 from ui.settings_consent_view import SettingsConsentView
@@ -273,7 +272,6 @@ class MainWindow(QMainWindow):
         sub_layout.setSpacing(2)
 
         self.btn_sub_google = SidebarButton("구글 계정 인증", is_sub=True)
-        self.btn_sub_point = SidebarButton("포인트 관리", is_sub=True)
         self.btn_sub_designer = SidebarButton("디자이너 관리", is_sub=True)
         self.btn_sub_category = SidebarButton("시술 카테고리 관리", is_sub=True)
         self.btn_sub_consent = SidebarButton("동의서 출력", is_sub=True)
@@ -283,7 +281,6 @@ class MainWindow(QMainWindow):
 
         self.sub_buttons = [
             self.btn_sub_google, 
-            self.btn_sub_point, 
             self.btn_sub_designer, 
             self.btn_sub_category,
             self.btn_sub_consent, 
@@ -372,9 +369,6 @@ class MainWindow(QMainWindow):
         self.google_setting_page = SettingsGoogleView()
         self.stack.addWidget(self.google_setting_page)
 
-        self.point_setting_page = SettingsPointView()
-        self.stack.addWidget(self.point_setting_page)
-
         self.designer_setting_page = SettingsDesignerView()
         self.stack.addWidget(self.designer_setting_page)
 
@@ -441,7 +435,6 @@ class MainWindow(QMainWindow):
         for btn in self.sub_buttons:
             btn.setChecked(False)
 
-        # 매출 분석 화면에서 선택된 디자이너 ID 추출
         if self.sales_analytics_page.stack.currentIndex() == 0:
             selected_designer_id = self.sales_analytics_page.cb_cal_designer.currentData()
         else:
@@ -455,14 +448,12 @@ class MainWindow(QMainWindow):
         self.btn_top_back.setVisible(True)
         self.stack.setCurrentWidget(self.sales_cancel_page)
 
-        # SalesCancelView 내부의 QDateEdit 위젯을 변수명과 무관하게 직접 찾아 날짜 설정
         date_widget = self.sales_cancel_page.findChild(QDateEdit)
         if date_widget is not None:
             date_widget.blockSignals(True)
             date_widget.setDate(qdate)
             date_widget.blockSignals(False)
 
-        # 날짜 필터를 활성화한 상태로 데이터 조회 실행
         self.sales_cancel_page.load_sales_data(use_date_filter=True)
 
         self.btn_top_back.setVisible(True)
@@ -549,13 +540,12 @@ class MainWindow(QMainWindow):
         
         if target_btn == self.btn_sub_google:
             self.stack.setCurrentWidget(self.google_setting_page)
-        elif target_btn == self.btn_sub_point:
-            self.point_setting_page.load_point_rates()
-            self.stack.setCurrentWidget(self.point_setting_page)
         elif target_btn == self.btn_sub_designer:
             self.designer_setting_page.load_designer_list()
             self.stack.setCurrentWidget(self.designer_setting_page)
         elif target_btn == self.btn_sub_category:
+            if hasattr(self.category_setting_page, "load_data"):
+                self.category_setting_page.load_data()
             self.stack.setCurrentWidget(self.category_setting_page)
         elif target_btn == self.btn_sub_backup_restore:
             self.backup_restore_setting_page.refresh_all()

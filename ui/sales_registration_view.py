@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QSpinBox, QCheckBox
 )
 from PySide6.QtCore import Qt, QDate, Signal, QTimer
-from PySide6.QtGui import QFont, QColor, QPainter, QPen, QPainterPath, QTextDocument, QPixmap
+from PySide6.QtGui import QFont, QColor, QPainter, QPen, QPainterPath, QTextDocument, QPixmap, QFontMetrics
 from ui.theme import Colors, get_icon
 from core.db_manager import DBManager
 from core.sms_service import SmsSendWorker, DEFAULT_TEMPLATES, render_sms_template
@@ -72,17 +72,17 @@ SCROLLBAR_STYLE = """
     QScrollBar:vertical {
         border: none;
         background: #EAEAEA;
-        width: 10px;
-        margin: 0px;
-        border-radius: 5px;
+        width: 8px;
+        margin: 2px 0px 2px 0px;
+        border-radius: 4px;
     }
     QScrollBar::handle:vertical {
         background: #B0B0B0;
         min-height: 25px;
-        border-radius: 5px;
+        border-radius: 4px;
     }
     QScrollBar::handle:vertical:hover {
-        background: #888888;
+        background: #0C604F;
     }
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
         background: none;
@@ -94,17 +94,17 @@ SCROLLBAR_STYLE = """
     QScrollBar:horizontal {
         border: none;
         background: #EAEAEA;
-        height: 10px;
-        margin: 0px;
-        border-radius: 5px;
+        height: 8px;
+        margin: 0px 2px 0px 2px;
+        border-radius: 4px;
     }
     QScrollBar::handle:horizontal {
         background: #B0B0B0;
         min-width: 25px;
-        border-radius: 5px;
+        border-radius: 4px;
     }
     QScrollBar::handle:horizontal:hover {
-        background: #888888;
+        background: #0C604F;
     }
     QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
         background: none;
@@ -133,7 +133,7 @@ SLIM_H_SCROLLBAR_STYLE = """
         border-radius: 3px;
     }
     QScrollBar::handle:horizontal:hover {
-        background: #888888;
+        background: #0C604F;
     }
     QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
         background: none;
@@ -157,6 +157,76 @@ class HorizontalScrollArea(QScrollArea):
             event.accept()
         else:
             super().wheelEvent(event)
+
+
+class ServiceMenuButton(QPushButton):
+    """고정 비율 그리드에서 길이가 긴 시술명을 말줄임(…) 처리하고 툴팁으로 전체 이름을 보여주는 버튼"""
+
+    def __init__(self, service: dict, is_prepaid: bool = False, parent=None):
+        super().__init__(parent)
+        self.service = service
+        self.is_prepaid = is_prepaid
+        self.full_name = service.get("name", "")
+        self.price = service.get("price", 0)
+
+        self.setFixedHeight(60)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.setMinimumWidth(0)
+        self.setCursor(Qt.PointingHandCursor)
+
+        self.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.PRIMARY};
+                border: none;
+                border-radius: 10px;
+                padding: 4px 8px;
+            }}
+            QPushButton:hover {{
+                background-color: {Colors.PRIMARY_HOVER};
+            }}
+        """)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(2)
+        layout.setAlignment(Qt.AlignCenter)
+
+        self.lbl_name = QLabel(self)
+        self.lbl_name.setAlignment(Qt.AlignCenter)
+        self.lbl_name.setFont(QFont("Inter", 10, QFont.Bold))
+        self.lbl_name.setStyleSheet("color: #FFFFFF; background: transparent; border: none;")
+        self.lbl_name.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+
+        if is_prepaid:
+            charge_amt = service.get("prepaid_charge_amount", self.price)
+            sub_text = f"{self.price:,}원 (적립 {charge_amt:,})"
+            tooltip_text = f"{self.full_name}\n결제 금액: {self.price:,}원\n적립 금액: {charge_amt:,}원"
+        else:
+            dur = service.get("duration_minutes", 30)
+            sub_text = f"{self.price:,}원 ({dur}분)"
+            tooltip_text = f"{self.full_name}\n시술 가격: {self.price:,}원\n시술 시간: {dur}분"
+
+        self.lbl_sub = QLabel(sub_text, self)
+        self.lbl_sub.setAlignment(Qt.AlignCenter)
+        self.lbl_sub.setFont(QFont("Inter", 9, QFont.Bold))
+        self.lbl_sub.setStyleSheet("color: #E2F5EE; background: transparent; border: none;")
+        self.lbl_sub.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+
+        layout.addWidget(self.lbl_name)
+        layout.addWidget(self.lbl_sub)
+
+        self.setToolTip(tooltip_text)
+        self._update_elided_name()
+
+    def _update_elided_name(self):
+        avail_w = max(40, self.width() - 16) if self.width() > 20 else 110
+        fm = QFontMetrics(self.lbl_name.font())
+        elided = fm.elidedText(self.full_name, Qt.ElideRight, avail_w)
+        self.lbl_name.setText(elided)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_elided_name()
 
 
 class CustomAlertDialog(QDialog):
@@ -779,7 +849,6 @@ class SalesRegistrationView(QWidget):
     page_changed = Signal(bool)
 
     KEY_GENERAL_RATE = "point_rate_general"
-    KEY_PREPAID_RATE = "point_rate_prepaid"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -793,30 +862,21 @@ class SalesRegistrationView(QWidget):
 
         self.total_amount = 0
         self.remaining_amount = 0
-        self.payments_history = []  # 현금/카드 분할결제 내역 기록
-        self._sms_workers = []      # 백그라운드 문자 발송 스레드 보관
+        self.payments_history = []
+        self._sms_workers = []
         
         self.setup_ui()
         self.load_customer_list()
         self.load_menu_data()
         self.load_designers()
 
-    def get_point_rates(self) -> tuple[float, float]:
-        """DB 설정 테이블에서 일반 및 선결제 적립률 비율 조회 (기본값: 일반 10%, 선결제 20%)"""
+    def get_general_point_rate(self) -> float:
+        """DB 설정 테이블에서 일반 시술 공통 포인트 적립률 비율 조회 (기본값: 10%)"""
         gen_str = self.db_manager.get_setting(self.KEY_GENERAL_RATE, default="10")
-        prep_str = self.db_manager.get_setting(self.KEY_PREPAID_RATE, default="20")
-
         try:
-            gen_rate = float(gen_str) / 100.0
+            return float(gen_str) / 100.0
         except ValueError:
-            gen_rate = 0.10
-
-        try:
-            prep_rate = float(prep_str) / 100.0
-        except ValueError:
-            prep_rate = 0.20
-
-        return gen_rate, prep_rate
+            return 0.10
 
     def setup_ui(self):
         main_layout = QHBoxLayout(self)
@@ -1155,7 +1215,7 @@ class SalesRegistrationView(QWidget):
 
         self.spn_duration = QSpinBox(widget_dur)
         self.spn_duration.setRange(0, 1440)
-        self.spn_duration.setSingleStep(30)
+        self.spn_duration.setSingleStep(10)
         self.spn_duration.setValue(30)
         self.spn_duration.setAlignment(Qt.AlignCenter)
         self.spn_duration.setFixedHeight(30)
@@ -1544,7 +1604,7 @@ class SalesRegistrationView(QWidget):
         category_scroll.setWidgetResizable(True)
         category_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         category_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        category_scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
+        category_scroll.setStyleSheet(SLIM_H_SCROLLBAR_STYLE)
 
         category_widget = QWidget()
         category_widget.setStyleSheet("background: transparent;")
@@ -1562,25 +1622,32 @@ class SalesRegistrationView(QWidget):
         menu_i_layout = QVBoxLayout(menu_inner)
         menu_i_layout.setContentsMargins(6, 6, 6, 6)
 
-        scroll_area = QScrollArea(menu_inner)
-        scroll_area.setWidgetResizable(True)
-        scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll_area.setStyleSheet("QScrollArea { border: none; background: transparent; }")
+        self.service_scroll_area = QScrollArea(menu_inner)
+        self.service_scroll_area.setWidgetResizable(True)
+        self.service_scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.service_scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.service_scroll_area.setStyleSheet(f"""
+            QScrollArea {{
+                border: none;
+                background: transparent;
+            }}
+            {SCROLLBAR_STYLE}
+        """)
+        self.service_scroll_area.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
 
         self.service_grid_widget = QWidget()
         self.service_grid_widget.setStyleSheet("background: transparent;")
         
         self.service_grid_layout = QGridLayout(self.service_grid_widget)
-        self.service_grid_layout.setContentsMargins(2, 2, 2, 2)
-        self.service_grid_layout.setSpacing(6)
-        self.service_grid_layout.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.service_grid_layout.setContentsMargins(4, 4, 4, 4)
+        self.service_grid_layout.setSpacing(8)
+        self.service_grid_layout.setAlignment(Qt.AlignTop)
 
         for c in range(4):
             self.service_grid_layout.setColumnStretch(c, 1)
 
-        scroll_area.setWidget(self.service_grid_widget)
-        menu_i_layout.addWidget(scroll_area)
+        self.service_scroll_area.setWidget(self.service_grid_widget)
+        menu_i_layout.addWidget(self.service_scroll_area)
 
         menu_o_layout.addWidget(menu_inner, 1)
         right_s_layout.addWidget(menu_outer, 1)
@@ -1666,9 +1733,9 @@ class SalesRegistrationView(QWidget):
         )
 
     def _get_prepaid_charge_cart_total(self) -> int:
-        """'선결제' 카테고리 충전 시술 합계 금액"""
+        """'선결제' 카테고리 상품의 실제 적립(충전) 예정 금액 합계"""
         return sum(
-            item["price"] * item["qty"]
+            item.get("prepaid_charge_amount", item["price"]) * item["qty"]
             for item in self.cart_items
             if item.get("category_name") == "선결제"
         )
@@ -1757,9 +1824,13 @@ class SalesRegistrationView(QWidget):
         if not self.categories_data:
             return
 
+        fm = QFontMetrics(QFont("Inter", 11, QFont.Bold))
         for cat in self.categories_data:
             cat_name = cat["name"]
-            btn = QPushButton(cat_name, self)
+            elided_cat = fm.elidedText(cat_name, Qt.ElideRight, 80)
+            btn = QPushButton(elided_cat, self)
+            btn.setProperty("full_cat_name", cat_name)
+            btn.setToolTip(cat_name)
             btn.setFixedSize(95, 50)
             btn.setCursor(Qt.PointingHandCursor)
             btn.setFont(QFont("Inter", 11, QFont.Bold))
@@ -1774,7 +1845,8 @@ class SalesRegistrationView(QWidget):
         for i in range(self.category_bar_layout.count()):
             btn = self.category_bar_layout.itemAt(i).widget()
             if isinstance(btn, QPushButton):
-                if btn.text() == category_name:
+                full_name = btn.property("full_cat_name") or btn.text()
+                if full_name == category_name:
                     btn.setStyleSheet(f"background-color: {Colors.PRIMARY}; color: #FFFFFF; border: none; border-radius: 10px;")
                 else:
                     btn.setStyleSheet("background-color: #888888; color: #FFFFFF; border: none; border-radius: 10px;")
@@ -1788,32 +1860,13 @@ class SalesRegistrationView(QWidget):
 
         services = self.services_map.get(category_name, [])
         col_count = 4
+        is_prepaid = (category_name == "선결제")
 
         for idx, svc in enumerate(services):
             row = idx // col_count
             col = idx % col_count
 
-            btn_text = f"{svc['name']}\n{svc['price']:,}"
-            btn = QPushButton(btn_text, self.service_grid_widget)
-            
-            btn.setFixedHeight(60)
-            btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            btn.setCursor(Qt.PointingHandCursor)
-            btn.setFont(QFont("Inter", 11, QFont.Bold))
-            
-            btn.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.PRIMARY};
-                    color: #FFFFFF;
-                    border: none;
-                    border-radius: 10px;
-                    text-align: center;
-                    padding: 4px 4px;
-                }}
-                QPushButton:hover {{
-                    background-color: {Colors.PRIMARY_HOVER};
-                }}
-            """)
+            btn = ServiceMenuButton(svc, is_prepaid=is_prepaid, parent=self.service_grid_widget)
             btn.clicked.connect(lambda _, item=svc, cat=category_name: self.add_to_cart(item, cat))
             self.service_grid_layout.addWidget(btn, row, col)
 
@@ -1848,7 +1901,6 @@ class SalesRegistrationView(QWidget):
             self.page_changed.emit(True)
 
     def clear_customer_selection(self):
-        # 결제를 완료하지 않고 뒤로가기로 취소한 경우, 연동된 예약은 '예약완료' 상태로 유지
         if getattr(self, "pending_reservation_id", None):
             self.db_manager.update_reservation_status(self.pending_reservation_id, "예약완료")
             self.pending_reservation_id = None
@@ -1952,13 +2004,12 @@ class SalesRegistrationView(QWidget):
         if self.total_amount <= 0 or not self.cart_items:
             return 0, 0
 
-        gen_rate, prep_rate = self.get_point_rates()
+        gen_rate = self.get_general_point_rate()
         use_point = self._parse_int(self.txt_use_point.text())
 
-        prepaid_item_total = self._get_prepaid_charge_cart_total()
-        general_item_total = self._get_non_prepaid_cart_total()
+        charged_prepaid = self._get_prepaid_charge_cart_total()
 
-        charged_prepaid = int(round(prepaid_item_total * (1.0 + prep_rate))) if prepaid_item_total > 0 else 0
+        general_item_total = self._get_non_prepaid_cart_total()
         eligible_general_amt = max(0, general_item_total - use_point)
         earned_point = int(round(eligible_general_amt * gen_rate)) if eligible_general_amt > 0 else 0
 
@@ -2004,22 +2055,36 @@ class SalesRegistrationView(QWidget):
             self.lbl_status_val.setStyleSheet("border: none; background: transparent; color: #E53E3E;")
 
         earned_point, charged_prepaid = self.calculate_expected_rewards()
-        gen_rate, prep_rate = self.get_point_rates()
+        gen_rate = self.get_general_point_rate()
+        rate_display = f"{gen_rate * 100:.1f}".rstrip("0").rstrip(".")
 
         if charged_prepaid > 0 and earned_point > 0:
             self.lbl_earn_title.setText("충전 / 적립 예정 :")
             self.lbl_earn_point_val.setText(f"선결제 +{charged_prepaid:,}원 / 포인트 +{earned_point:,}P")
         elif charged_prepaid > 0:
             self.lbl_earn_title.setText("충전 예정 선결제 :")
-            self.lbl_earn_point_val.setText(f"+{charged_prepaid:,} 원 (보너스 {int(prep_rate * 100)}% 포함)")
+            self.lbl_earn_point_val.setText(f"+{charged_prepaid:,} 원 (지정 적립액)")
         else:
             self.lbl_earn_title.setText("적립 예정 포인트 :")
-            self.lbl_earn_point_val.setText(f"{earned_point:,} P (일반 {int(gen_rate * 100)}%)")
+            self.lbl_earn_point_val.setText(f"{earned_point:,} P (일반 {rate_display}%)")
 
     # -------------------------------------------------------------
     # 장바구니 조작
     # -------------------------------------------------------------
-    def add_to_cart(self, service: dict, category_name: str = ""):
+    def _recalculate_total_duration(self):
+        """장바구니 일반 시술의 시술 시간(분) 자동 합산 반영"""
+        if not self.cart_items:
+            self.spn_duration.setValue(30)
+            return
+
+        total_dur = sum(
+            item.get("duration_minutes", 30) * item["qty"]
+            for item in self.cart_items
+            if item.get("category_name") != "선결제"
+        )
+        self.spn_duration.setValue(total_dur if total_dur > 0 else 0)
+
+    def add_to_cart(self, service: dict, category_name: str = "", update_duration: bool = True):
         service_id = service["id"]
         cat_name = category_name or self.active_category_name or ""
 
@@ -2032,17 +2097,19 @@ class SalesRegistrationView(QWidget):
                 "id": service_id,
                 "name": service["name"],
                 "price": service["price"],
+                "duration_minutes": service.get("duration_minutes", 30),
+                "prepaid_charge_amount": service.get("prepaid_charge_amount", service["price"]),
                 "category_name": cat_name,
                 "qty": 1
             })
-        self.update_cart_table()
+        self.update_cart_table(update_duration=update_duration)
 
     def increase_qty(self, service_id: int):
         for item in self.cart_items:
             if item["id"] == service_id:
                 item["qty"] += 1
                 break
-        self.update_cart_table()
+        self.update_cart_table(update_duration=True)
 
     def decrease_qty(self, service_id: int):
         for idx, item in enumerate(self.cart_items):
@@ -2051,7 +2118,7 @@ class SalesRegistrationView(QWidget):
                 if item["qty"] <= 0:
                     self.cart_items.pop(idx)
                 break
-        self.update_cart_table()
+        self.update_cart_table(update_duration=True)
 
     def on_cart_cell_changed(self, item: QTableWidgetItem):
         row = item.row()
@@ -2062,21 +2129,21 @@ class SalesRegistrationView(QWidget):
 
         val_str = item.text().replace(",", "").strip()
         if not val_str.isdigit():
-            self.update_cart_table()
+            self.update_cart_table(update_duration=False)
             return
 
         val = int(val_str)
         if col == 1:
             self.cart_items[row]["price"] = val
+            self.update_cart_table(update_duration=False)
         elif col == 2:
             if val <= 0:
                 self.cart_items.pop(row)
             else:
                 self.cart_items[row]["qty"] = val
+            self.update_cart_table(update_duration=True)
 
-        self.update_cart_table()
-
-    def update_cart_table(self):
+    def update_cart_table(self, update_duration: bool = False):
         self.cart_table.blockSignals(True)
         self.cart_table.setRowCount(0)
         
@@ -2087,6 +2154,7 @@ class SalesRegistrationView(QWidget):
             self.cart_table.insertRow(row)
 
             it_name = QTableWidgetItem(item["name"])
+            it_name.setToolTip(item["name"])
             it_name.setFlags(it_name.flags() & ~Qt.ItemIsEditable)
             it_name.setTextAlignment(Qt.AlignCenter)
             self.cart_table.setItem(row, 0, it_name)
@@ -2108,6 +2176,9 @@ class SalesRegistrationView(QWidget):
             self.cart_table.setCellWidget(row, 4, ctrl_widget)
 
         self.cart_table.blockSignals(False)
+
+        if update_duration:
+            self._recalculate_total_duration()
 
         self.lbl_total_amount.setText(f"{self.total_amount:,} 원")
         self.sync_balances_and_status(reset_received=True)
@@ -2226,7 +2297,6 @@ class SalesRegistrationView(QWidget):
             CustomAlertDialog("저장 오류", "DB 매출 저장 중 오류가 발생했습니다.", self).exec()
             return
 
-        # 예약에서 연동된 결제인 경우 결제가 완료된 시점에 '방문완료'로 확정
         if getattr(self, "pending_reservation_id", None):
             self.db_manager.update_reservation_status(self.pending_reservation_id, "방문완료")
             self.pending_reservation_id = None
@@ -2345,7 +2415,7 @@ class SalesRegistrationView(QWidget):
             ).exec()
 
     def load_from_reservation(self, payload: dict):
-        """예약 관리 화면에서 [결제 등록] 클릭 시 고객 자동 선택(미등록 고객은 동의서 처리 후 신규 등록 및 임시 연락처 비우기) 및 시술 장바구니 세팅"""
+        """예약 관리 화면에서 [결제 등록] 클릭 시 고객 자동 선택 및 시술 장바구니 세팅"""
         self.load_customer_list()
         self.load_menu_data()
         self.load_designers()
@@ -2357,7 +2427,6 @@ class SalesRegistrationView(QWidget):
         if cust_id:
             target_cust = next((c for c in self.all_customers if int(c["id"]) == int(cust_id)), None)
 
-        # 미등록 고객인 경우: 개인정보 수집·이용 동의서 먼저 확인 후 정식 고객으로 등록
         if target_cust is None:
             guest_name = (payload.get("customer_name") or "").strip()
             guest_phone = (payload.get("customer_phone") or "").strip()
@@ -2411,7 +2480,7 @@ class SalesRegistrationView(QWidget):
         self._apply_reservation_to_dashboard(payload, target_cust)
 
     def _apply_reservation_to_dashboard(self, payload: dict, target_cust: dict):
-        """확정된 고객 정보와 예약 시술 항목을 결제 대시보드(Page 1)에 즉시 반영 (상태는 결제 완료 시까지 '예약완료' 유지)"""
+        """확정된 고객 정보와 예약 시술 항목을 결제 대시보드(Page 1)에 즉시 반영"""
         self.pending_reservation_id = payload.get("reservation_id")
 
         self.selected_customer = dict(target_cust)
@@ -2432,9 +2501,6 @@ class SalesRegistrationView(QWidget):
             if d_idx >= 0:
                 self.cb_designer.setCurrentIndex(d_idx)
 
-        dur = int(payload.get("duration_minutes") or 30)
-        self.spn_duration.setValue(dur)
-
         self.cart_items.clear()
         self.payments_history.clear()
         self._set_deduction_inputs(0, 0)
@@ -2449,10 +2515,13 @@ class SalesRegistrationView(QWidget):
         for sid in payload.get("service_ids", []):
             if sid in service_lookup:
                 svc_obj, cat_name = service_lookup[sid]
-                self.add_to_cart(svc_obj, cat_name)
+                self.add_to_cart(svc_obj, cat_name, update_duration=False)
 
         if not payload.get("service_ids"):
-            self.update_cart_table()
+            self.update_cart_table(update_duration=False)
+
+        dur = int(payload.get("duration_minutes") or 30)
+        self.spn_duration.setValue(dur)
 
         self.main_stack.setCurrentIndex(1)
         self.page_changed.emit(True)
