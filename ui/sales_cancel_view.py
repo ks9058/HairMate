@@ -795,27 +795,31 @@ class SalesCancelView(QWidget):
             self.update_delete_button_state(True)
 
     def confirm_and_delete_sale(self):
-        if not self.selected_sale:
+        if not self.selected_sale or not self.btn_delete.isEnabled():
             return
 
-        sale_data = dict(self.selected_sale)
-        dialog = ConfirmCancelSaleDialog(sale_data, self)
-        if dialog.exec() == QDialog.Accepted:
-            visit_id = sale_data["visit_id"]
-            success, msg = self.db_manager.cancel_sale_transaction(visit_id)
-            if success:
-                sms_queued = self._trigger_prepaid_cancel_sms(sale_data)
-                if sms_queued:
+        self.update_delete_button_state(False)
+        try:
+            sale_data = dict(self.selected_sale)
+            dialog = ConfirmCancelSaleDialog(sale_data, self)
+            if dialog.exec() == QDialog.Accepted:
+                visit_id = sale_data["visit_id"]
+                success, msg = self.db_manager.cancel_sale_transaction(visit_id)
+                if success:
+                    sms_queued = self._trigger_prepaid_cancel_sms(sale_data)
+                    if sms_queued:
+                        from ui.sales_registration_view import CustomAlertDialog
+                        CustomAlertDialog(
+                            "결제 취소 완료",
+                            "결제 내역이 취소(삭제)되었으며,\n고객 휴대폰으로 선결제 취소 안내 문자가 자동 발송됩니다.",
+                            self,
+                        ).exec()
+                    self.load_sales_data()
+                else:
                     from ui.sales_registration_view import CustomAlertDialog
-                    CustomAlertDialog(
-                        "결제 취소 완료",
-                        "결제 내역이 취소(삭제)되었으며,\n고객 휴대폰으로 선결제 취소 안내 문자가 자동 발송됩니다.",
-                        self,
-                    ).exec()
-                self.load_sales_data()
-            else:
-                from ui.sales_registration_view import CustomAlertDialog
-                CustomAlertDialog("오류", msg, self).exec()
+                    CustomAlertDialog("오류", msg, self).exec()
+        finally:
+            self.update_delete_button_state(self.selected_sale is not None)
 
     def _trigger_prepaid_cancel_sms(self, sale_data: dict) -> bool:
         """선결제 취소 안내 문자 백그라운드 발송 (비즈니스/템플릿 처리는 sms_service 전담)"""

@@ -462,11 +462,14 @@ class MainWindow(QMainWindow):
         self.select_main_button(self.btn_customer)
         for btn in self.sub_buttons:
             btn.setChecked(False)
-        self.customer_page.load_customer_list()
-        
-        is_in_detail = (self.customer_page.right_stack.currentIndex() == 1)
-        self.btn_top_back.setVisible(is_in_detail)
 
+        self.customer_page.load_customer_list()
+
+        is_in_detail = (self.customer_page.right_stack.currentIndex() == 1)
+        if is_in_detail and self.customer_page.selected_customer_id is not None:
+            self.customer_page.reselect_customer(self.customer_page.selected_customer_id)
+
+        self.btn_top_back.setVisible(is_in_detail)
         self.stack.setCurrentWidget(self.customer_page)
 
     def show_booking_page(self):

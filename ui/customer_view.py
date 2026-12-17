@@ -1367,81 +1367,94 @@ class CustomerView(QWidget):
         self.page_changed.emit(False)
 
     def save_new_customer(self):
-        name = self.txt_reg_name.text().strip()
-        phone = self.txt_reg_phone.text().strip()
-        memo = self.txt_reg_memo.text().strip()
-
-        if not name:
-            CustomAlertDialog("입력 오류", "이름을 입력해 주세요.", self).exec()
-            self.txt_reg_name.setFocus()
+        if not self.btn_register.isEnabled():
             return
+        self.btn_register.setEnabled(False)
+        try:
+            name = self.txt_reg_name.text().strip()
+            phone = self.txt_reg_phone.text().strip()
+            memo = self.txt_reg_memo.text().strip()
 
-        if not phone:
-            CustomAlertDialog("입력 오류", "전화번호를 입력해 주세요.", self).exec()
-            self.txt_reg_phone.setFocus()
-            return
+            if not name:
+                CustomAlertDialog("입력 오류", "이름을 입력해 주세요.", self).exec()
+                self.txt_reg_name.setFocus()
+                return
 
-        consent_dialog = CustomConsentDialog(name, phone, self)
-        if consent_dialog.exec() != QDialog.Accepted:
-            return
+            if not phone:
+                CustomAlertDialog("입력 오류", "전화번호를 입력해 주세요.", self).exec()
+                self.txt_reg_phone.setFocus()
+                return
 
-        is_marketing = 1 if consent_dialog.chk_marketing.isChecked() else 0
+            consent_dialog = CustomConsentDialog(name, phone, self)
+            if consent_dialog.exec() != QDialog.Accepted:
+                return
 
-        success, err_msg = self.db_manager.add_customer(
-            name, phone, memo, is_consent=1, is_marketing_consent=is_marketing
-        )
-        if success:
-            CustomAlertDialog("등록 완료", f"'{name}' 고객이 성공적으로 등록되었습니다.", self).exec()
-            self.load_customer_list()
-            self.reset_form()
-        else:
-            CustomAlertDialog("등록 실패", err_msg, self).exec()
+            is_marketing = 1 if consent_dialog.chk_marketing.isChecked() else 0
 
-    def update_customer_info(self):
-        if self.selected_customer_id is None:
-            CustomAlertDialog("선택 오류", "수정할 고객을 먼저 목록에서 선택해 주세요.", self).exec()
-            return
-
-        name = self.txt_info_name.text().strip()
-        phone = self.txt_info_phone.text().strip()
-        memo = self.txt_info_memo.toPlainText().strip()
-
-        if not name:
-            CustomAlertDialog("입력 오류", "이름을 입력해 주세요.", self).exec()
-            self.txt_info_name.setFocus()
-            return
-
-        if not phone:
-            CustomAlertDialog("입력 오류", "전화번호를 입력해 주세요.", self).exec()
-            self.txt_info_phone.setFocus()
-            return
-
-        target_id = int(self.selected_customer_id)
-
-        # 1. 기본 고객 정보 수정
-        success, err_msg = self.db_manager.update_customer(target_id, name, phone, memo)
-
-        if success:
-            # 2. 동의 상태 체크박스 변경사항 DB 업데이트
-            is_c = 1 if self.chk_info_consent.isChecked() else 0
-            is_m = 1 if self.chk_info_marketing.isChecked() else 0
-            self.db_manager.update_customer_consent(target_id, is_consent=is_c, is_marketing_consent=is_m)
-
-            CustomAlertDialog("수정 완료", f"'{name}' 고객의 정보 및 동의 상태가 수정되었습니다.", self).exec()
-            self.load_customer_list()
-            self.reselect_customer(target_id)
-        else:
-            CustomAlertDialog("수정 실패", err_msg, self).exec()
-
-    def delete_customer_info(self):
-        if self.selected_customer_id is None:
-            return
-
-        dialog = ConfirmCustomerDeleteDialog(self)
-        if dialog.exec() == QDialog.Accepted:
-            if self.db_manager.delete_customer(self.selected_customer_id):
-                CustomAlertDialog("삭제 완료", "고객 정보가 삭제되었습니다.", self).exec()
+            success, err_msg = self.db_manager.add_customer(
+                name, phone, memo, is_consent=1, is_marketing_consent=is_marketing
+            )
+            if success:
+                CustomAlertDialog("등록 완료", f"'{name}' 고객이 성공적으로 등록되었습니다.", self).exec()
                 self.load_customer_list()
                 self.reset_form()
             else:
-                CustomAlertDialog("오류", "고객 삭제 처리 중 오류가 발생했습니다.", self).exec()
+                CustomAlertDialog("등록 실패", err_msg, self).exec()
+        finally:
+            self.btn_register.setEnabled(True)
+
+    def update_customer_info(self):
+        if not self.btn_update.isEnabled():
+            return
+        self.btn_update.setEnabled(False)
+        try:
+            if self.selected_customer_id is None:
+                CustomAlertDialog("선택 오류", "수정할 고객을 먼저 목록에서 선택해 주세요.", self).exec()
+                return
+
+            name = self.txt_info_name.text().strip()
+            phone = self.txt_info_phone.text().strip()
+            memo = self.txt_info_memo.toPlainText().strip()
+
+            if not name:
+                CustomAlertDialog("입력 오류", "이름을 입력해 주세요.", self).exec()
+                self.txt_info_name.setFocus()
+                return
+
+            if not phone:
+                CustomAlertDialog("입력 오류", "전화번호를 입력해 주세요.", self).exec()
+                self.txt_info_phone.setFocus()
+                return
+
+            target_id = int(self.selected_customer_id)
+
+            success, err_msg = self.db_manager.update_customer(target_id, name, phone, memo)
+
+            if success:
+                is_c = 1 if self.chk_info_consent.isChecked() else 0
+                is_m = 1 if self.chk_info_marketing.isChecked() else 0
+                self.db_manager.update_customer_consent(target_id, is_consent=is_c, is_marketing_consent=is_m)
+
+                CustomAlertDialog("수정 완료", f"'{name}' 고객의 정보 및 동의 상태가 수정되었습니다.", self).exec()
+                self.load_customer_list()
+                self.reselect_customer(target_id)
+            else:
+                CustomAlertDialog("수정 실패", err_msg, self).exec()
+        finally:
+            self.btn_update.setEnabled(True)
+
+    def delete_customer_info(self):
+        if self.selected_customer_id is None or not self.btn_delete.isEnabled():
+            return
+        self.btn_delete.setEnabled(False)
+        try:
+            dialog = ConfirmCustomerDeleteDialog(self)
+            if dialog.exec() == QDialog.Accepted:
+                if self.db_manager.delete_customer(self.selected_customer_id):
+                    CustomAlertDialog("삭제 완료", "고객 정보가 삭제되었습니다.", self).exec()
+                    self.load_customer_list()
+                    self.reset_form()
+                else:
+                    CustomAlertDialog("오류", "고객 삭제 처리 중 오류가 발생했습니다.", self).exec()
+        finally:
+            self.btn_delete.setEnabled(True)

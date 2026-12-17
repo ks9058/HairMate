@@ -2215,74 +2215,80 @@ class SalesRegistrationView(QWidget):
     # [결제하기] 단일 진입점 및 모달 결제 처리
     # -------------------------------------------------------------
     def on_click_pay_submit(self):
-        if not self.cart_items:
-            CustomAlertDialog("결제 오류", "장바구니에 담긴 시술이 없습니다.", self).exec()
+        if not self.btn_pay_submit.isEnabled():
             return
-
-        if self.selected_customer and self.selected_customer.get("is_consent", 0) == 0:
-            c_name = self.selected_customer.get("name", "")
-            c_phone = self.selected_customer.get("phone", "")
-
-            consent_dialog = CustomConsentDialog(c_name, c_phone, self)
-            if consent_dialog.exec() == QDialog.Accepted:
-                is_mkt = 1 if consent_dialog.chk_marketing.isChecked() else 0
-                cust_id = self.selected_customer["id"]
-
-                self.db_manager.update_customer_consent(cust_id, is_consent=1, is_marketing_consent=is_mkt)
-                self.selected_customer["is_consent"] = 1
-                self.selected_customer["is_marketing_consent"] = is_mkt
-            else:
-                CustomAlertDialog("결제 중단", "개인정보 수집 및 이용 동의가 완료되지 않아 결제가 취소되었습니다.", self).exec()
+        self.btn_pay_submit.setEnabled(False)
+        try:
+            if not self.cart_items:
+                CustomAlertDialog("결제 오류", "장바구니에 담긴 시술이 없습니다.", self).exec()
                 return
 
-        self.sync_balances_and_status(reset_received=False)
+            if self.selected_customer and self.selected_customer.get("is_consent", 0) == 0:
+                c_name = self.selected_customer.get("name", "")
+                c_phone = self.selected_customer.get("phone", "")
 
-        use_prepaid = self._parse_int(self.txt_use_prepaid.text())
-        use_point = self._parse_int(self.txt_use_point.text())
+                consent_dialog = CustomConsentDialog(c_name, c_phone, self)
+                if consent_dialog.exec() == QDialog.Accepted:
+                    is_mkt = 1 if consent_dialog.chk_marketing.isChecked() else 0
+                    cust_id = self.selected_customer["id"]
 
-        # Case 1: 선결제·포인트 전액 차감으로 카드/현금 받을 금액이 0원인 경우
-        if self.remaining_amount <= 0:
-            confirm_modal = ZeroAmountConfirmModal(self.total_amount, use_prepaid, use_point, self)
-            if confirm_modal.exec() == QDialog.Accepted:
-                self._finalize_sale_to_db(change_amt=0)
-            return
+                    self.db_manager.update_customer_consent(cust_id, is_consent=1, is_marketing_consent=is_mkt)
+                    self.selected_customer["is_consent"] = 1
+                    self.selected_customer["is_marketing_consent"] = is_mkt
+                else:
+                    CustomAlertDialog("결제 중단", "개인정보 수집 및 이용 동의가 완료되지 않아 결제가 취소되었습니다.", self).exec()
+                    return
 
-        # Case 2: 카드/현금으로 결제할 잔액이 남아있는 경우
-        received_val = self._parse_int(self.txt_received_amount.text())
-        if received_val <= 0:
-            CustomAlertDialog("결제 오류", "받을 금액(카드/현금)을 입력해 주세요.", self).exec()
-            return
+            self.sync_balances_and_status(reset_received=False)
 
-        pay_amt = min(received_val, self.remaining_amount)
-        change_amt = max(0, received_val - self.remaining_amount)
+            use_prepaid = self._parse_int(self.txt_use_prepaid.text())
+            use_point = self._parse_int(self.txt_use_point.text())
 
-        method_modal = PaymentMethodModal(pay_amt, self)
-        if method_modal.exec() != QDialog.Accepted or not method_modal.selected_method:
-            return
+            # Case 1: 선결제·포인트 전액 차감으로 카드/현금 받을 금액이 0원인 경우
+            if self.remaining_amount <= 0:
+                confirm_modal = ZeroAmountConfirmModal(self.total_amount, use_prepaid, use_point, self)
+                if confirm_modal.exec() == QDialog.Accepted:
+                    self._finalize_sale_to_db(change_amt=0)
+                return
 
-        chosen_method = method_modal.selected_method
-        self.payments_history.append({"method": chosen_method, "amount": pay_amt})
-        self.remaining_amount -= pay_amt
+            # Case 2: 카드/현금으로 결제할 잔액이 남아있는 경우
+            received_val = self._parse_int(self.txt_received_amount.text())
+            if received_val <= 0:
+                CustomAlertDialog("결제 오류", "받을 금액(카드/현금)을 입력해 주세요.", self).exec()
+                return
 
-        history_str = " | ".join([f"{p['method']} {p['amount']:,}원" for p in self.payments_history])
-        self.lbl_history_summary.setText(f"결제 내역: {history_str}")
-        self.history_scroll.setVisible(True)
-        QTimer.singleShot(
-            0,
-            lambda: self.history_scroll.horizontalScrollBar().setValue(
-                self.history_scroll.horizontalScrollBar().maximum()
-            ),
-        )
+            pay_amt = min(received_val, self.remaining_amount)
+            change_amt = max(0, received_val - self.remaining_amount)
 
-        if self.remaining_amount <= 0:
-            self._finalize_sale_to_db(change_amt=change_amt)
-        else:
-            CustomAlertDialog(
-                "부분 결제 완료",
-                f"[{chosen_method}] {pay_amt:,}원 결제 승인되었습니다.\n남은 결제 금액: {self.remaining_amount:,}원",
-                self
-            ).exec()
-            self.sync_balances_and_status(reset_received=True)
+            method_modal = PaymentMethodModal(pay_amt, self)
+            if method_modal.exec() != QDialog.Accepted or not method_modal.selected_method:
+                return
+
+            chosen_method = method_modal.selected_method
+            self.payments_history.append({"method": chosen_method, "amount": pay_amt})
+            self.remaining_amount -= pay_amt
+
+            history_str = " | ".join([f"{p['method']} {p['amount']:,}원" for p in self.payments_history])
+            self.lbl_history_summary.setText(f"결제 내역: {history_str}")
+            self.history_scroll.setVisible(True)
+            QTimer.singleShot(
+                0,
+                lambda: self.history_scroll.horizontalScrollBar().setValue(
+                    self.history_scroll.horizontalScrollBar().maximum()
+                ),
+            )
+
+            if self.remaining_amount <= 0:
+                self._finalize_sale_to_db(change_amt=change_amt)
+            else:
+                CustomAlertDialog(
+                    "부분 결제 완료",
+                    f"[{chosen_method}] {pay_amt:,}원 결제 승인되었습니다.\n남은 결제 금액: {self.remaining_amount:,}원",
+                    self
+                ).exec()
+                self.sync_balances_and_status(reset_received=True)
+        finally:
+            self.btn_pay_submit.setEnabled(True)
 
     def _finalize_sale_to_db(self, change_amt: int = 0):
         """최종 결제 수단 합산 후 DB 저장, 예약 방문완료 확정, 선결제 안내 문자 자동 발송"""
