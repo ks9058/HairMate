@@ -7,9 +7,9 @@ from PySide6.QtWidgets import (
     QFrame, QStackedWidget, QProgressBar, QDialog,
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView
 )
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, Signal, QSize
 from PySide6.QtGui import QFont, QColor, QPainterPath, QTextDocument
-from ui.theme import Colors
+from ui.theme import Colors, get_icon
 from core.db_manager import DBManager
 from core.backup_manager import BackupManager
 from core.encryption_service import EncryptionService
@@ -291,6 +291,50 @@ class RoundedHeader(QHeaderView):
         painter.restore()
 
 
+class GoogleAuthWorker(QThread):
+    """구글 계정 비동기 인증 스레드"""
+    finished_signal = Signal(bool, str)
+
+    def run(self):
+        try:
+            drive_service = GoogleDriveService()
+            if drive_service.authenticate():
+                self.finished_signal.emit(True, "인증 성공")
+            else:
+                self.finished_signal.emit(False, "구글 인증에 실패했습니다.")
+        except Exception as e:
+            self.finished_signal.emit(False, str(e))
+
+
+class DriveLoadWorker(QThread):
+    """구글 드라이브 폴더 항목 비동기 조회 스레드"""
+    loaded_signal = Signal(list, list)  # (items, updated_breadcrumb_stack)
+    failed_signal = Signal(str)
+
+    def __init__(self, breadcrumb_stack: list = None, parent=None):
+        super().__init__(parent)
+        self.breadcrumb_stack = list(breadcrumb_stack or [])
+
+    def run(self):
+        try:
+            drive_service = GoogleDriveService()
+            if not drive_service.is_authenticated():
+                self.loaded_signal.emit([], self.breadcrumb_stack)
+                return
+
+            if not self.breadcrumb_stack:
+                root_id = drive_service.get_root_backup_folder_id()
+                drive_service.get_or_create_folder("자동백업", parent_id=root_id)
+                drive_service.get_or_create_folder("수동백업", parent_id=root_id)
+                self.breadcrumb_stack = [{"id": root_id, "name": "HairMate"}]
+
+            current_folder_id = self.breadcrumb_stack[-1]["id"]
+            items = drive_service.list_folder_items(current_folder_id)
+            self.loaded_signal.emit(items, self.breadcrumb_stack)
+        except Exception as e:
+            self.failed_signal.emit(str(e))
+
+
 class BackupWorker(QThread):
     """수동 백업 처리 비동기 스레드"""
     finished_signal = Signal(str, str, str)  # (file_name, file_size_str, date_str)
@@ -401,17 +445,22 @@ class DeleteBackupWorker(QThread):
 
 
 class SettingsBackupRestoreView(QWidget):
-    """설정 > 백업 및 복원 단일 통합 화면"""
+    """설정 > 데이터 백업 및 복원 + 구글 계정 인증 통합 화면 (디렉토리 계층 탐색 지원)"""
+    auth_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.db_manager = DBManager()
         self.drive_service = GoogleDriveService()
+        self.auth_worker = None
+        self.load_worker = None
         self.backup_worker = None
         self.restore_worker = None
         self.delete_worker = None
         self.progress_popup = None
-        self.backup_files_data = []
+
+        self.current_items = []
+        self.breadcrumb_stack = []
 
         self.setup_ui()
         self.refresh_all()
@@ -424,22 +473,23 @@ class SettingsBackupRestoreView(QWidget):
         self.stack = QStackedWidget(self)
         self.stack.setStyleSheet(f"background-color: {Colors.BACKGROUND};")
 
-        # State 0: 단일 백업 및 복원 관리 메인 화면
+        # State 0: 메인 백업 및 복원 화면
         page_main = QWidget()
         l_main = QVBoxLayout(page_main)
-        l_main.setContentsMargins(40, 30, 40, 30)
-        l_main.setSpacing(18)
+        l_main.setContentsMargins(40, 26, 40, 26)
+        l_main.setSpacing(14)
 
+        # 1. 상단 타이틀 및 즉시 백업 버튼
         header_row = QHBoxLayout()
         header_box = QVBoxLayout()
-        header_box.setSpacing(6)
+        header_box.setSpacing(5)
 
         lbl_title = QLabel("데이터 백업 및 복원", page_main)
         lbl_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
         lbl_title.setStyleSheet("color: #000000;")
 
         lbl_sub = QLabel(
-            "구글 드라이브에 저장된 백업 파일을 복원하거나 삭제할 수 있으며, 현재 데이터를 즉시 백업할 수 있습니다.",
+            "구글 드라이브 폴더(자동백업 / 수동백업 / 년 / 월)별로 백업 파일을 조회·복원·삭제하거나 현재 데이터를 즉시 백업할 수 있습니다.",
             page_main
         )
         lbl_sub.setFont(QFont("Inter", 11))
@@ -460,7 +510,7 @@ class SettingsBackupRestoreView(QWidget):
         self.lbl_last_backup.setStyleSheet("color: #555555;")
 
         self.btn_quick_backup = QPushButton("+ 현재 데이터 백업", page_main)
-        self.btn_quick_backup.setFixedSize(165, 42)
+        self.btn_quick_backup.setFixedSize(165, 40)
         self.btn_quick_backup.setFont(QFont("Inter", 11, QFont.Weight.Bold))
         self.btn_quick_backup.setCursor(Qt.PointingHandCursor)
         self.btn_quick_backup.setStyleSheet(f"""
@@ -479,9 +529,65 @@ class SettingsBackupRestoreView(QWidget):
         right_header_box.addWidget(self.lbl_last_backup)
         right_header_box.addWidget(self.btn_quick_backup)
         header_row.addLayout(right_header_box)
-
         l_main.addLayout(header_row)
 
+        # 2. 구글 계정 연동 상태 통합 배너
+        self.auth_banner = QFrame(page_main)
+        self.auth_banner.setObjectName("GoogleAuthBanner")
+        self.auth_banner.setFixedHeight(54)
+        self.auth_banner_layout = QHBoxLayout(self.auth_banner)
+        self.auth_banner_layout.setContentsMargins(18, 0, 7, 0)
+        self.auth_banner_layout.setSpacing(12)
+        l_main.addWidget(self.auth_banner)
+
+        # 3. 디렉토리 경로(Breadcrumb) 네비게이션 바
+        nav_bar = QFrame(page_main)
+        nav_bar.setObjectName("DirNavBar")
+        nav_bar.setFixedHeight(46)
+        nav_bar.setStyleSheet("""
+            QFrame#DirNavBar {
+                background-color: #FFFFFF;
+                border: 1px solid #D0D0D0;
+                border-radius: 8px;
+            }
+        """)
+        nav_layout = QHBoxLayout(nav_bar)
+        nav_layout.setContentsMargins(14, 0, 14, 0)
+        nav_layout.setSpacing(6)
+
+        self.btn_up_dir = QPushButton("↑ 상위 폴더", nav_bar)
+        self.btn_up_dir.setFixedSize(92, 32)
+        self.btn_up_dir.setFont(QFont("Inter", 10, QFont.Weight.Bold))
+        self.btn_up_dir.setCursor(Qt.PointingHandCursor)
+        self.btn_up_dir.setStyleSheet("""
+            QPushButton {
+                background-color: #F3F4F6;
+                color: #374151;
+                border: 1px solid #D1D5DB;
+                border-radius: 5px;
+            }
+            QPushButton:hover:enabled {
+                background-color: #E5E7EB;
+            }
+            QPushButton:disabled {
+                color: #9CA3AF;
+                background-color: #F9FAFB;
+            }
+        """)
+        self.btn_up_dir.clicked.connect(self.navigate_up)
+        nav_layout.addWidget(self.btn_up_dir)
+
+        self.breadcrumb_widget = QWidget(nav_bar)
+        self.breadcrumb_widget.setStyleSheet("background: transparent; border: none;")
+        self.breadcrumb_layout = QHBoxLayout(self.breadcrumb_widget)
+        self.breadcrumb_layout.setContentsMargins(4, 0, 4, 0)
+        self.breadcrumb_layout.setSpacing(4)
+        nav_layout.addWidget(self.breadcrumb_widget)
+
+        nav_layout.addStretch()
+        l_main.addWidget(nav_bar)
+
+        # 4. 폴더 및 백업 파일 테이블
         table_container = QFrame(page_main)
         table_container.setStyleSheet("background-color: #FFFFFF; border-radius: 10px;")
         table_container.setAttribute(Qt.WA_StyledBackground, True)
@@ -496,7 +602,7 @@ class SettingsBackupRestoreView(QWidget):
         self.table.setHorizontalHeader(custom_header)
 
         self.table.setColumnCount(4)
-        self.table.setHorizontalHeaderLabels(["번호", "백업 파일명", "파일 크기", "생성 일시"])
+        self.table.setHorizontalHeaderLabels(["번호", "폴더 / 백업 파일명", "구분 / 크기", "생성 일시"])
 
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Fixed)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
@@ -504,7 +610,7 @@ class SettingsBackupRestoreView(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Fixed)
 
         self.table.setColumnWidth(0, 70)
-        self.table.setColumnWidth(2, 120)
+        self.table.setColumnWidth(2, 130)
         self.table.setColumnWidth(3, 180)
 
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -515,7 +621,7 @@ class SettingsBackupRestoreView(QWidget):
         self.table.setFocusPolicy(Qt.NoFocus)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.table.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.table.verticalHeader().setDefaultSectionSize(40)
+        self.table.verticalHeader().setDefaultSectionSize(42)
 
         self.table.setStyleSheet(f"""
             QTableWidget {{
@@ -539,10 +645,12 @@ class SettingsBackupRestoreView(QWidget):
             }}
         """)
         self.table.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
+        self.table.cellDoubleClicked.connect(self.on_table_double_clicked)
 
         t_layout.addWidget(self.table)
         l_main.addWidget(table_container, 1)
 
+        # 5. 하단 액션 버튼 바
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(12)
 
@@ -691,30 +799,227 @@ class SettingsBackupRestoreView(QWidget):
         main_layout.addWidget(self.stack)
         self.stack.setCurrentIndex(0)
 
+    # =========================================================================
+    # 구글 계정 연동 상태 배너 렌더링
+    # =========================================================================
+    def render_auth_banner(self):
+        while self.auth_banner_layout.count():
+            item = self.auth_banner_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        self.drive_service = GoogleDriveService()
+        is_auth = self.drive_service.is_authenticated()
+
+        if is_auth:
+            acc_info = self.drive_service.get_account_info()
+            last_date = self.drive_service.get_last_auth_date()
+            email = acc_info.get("email", "-")
+
+            self.auth_banner.setStyleSheet("""
+                QFrame#GoogleAuthBanner {
+                    background-color: #E8F5E9;
+                    border: 1px solid #A7F3D0;
+                    border-radius: 8px;
+                }
+            """)
+
+            lbl_badge = QLabel("● 구글 드라이브 연동 중", self.auth_banner)
+            lbl_badge.setFont(QFont("Inter", 11, QFont.Weight.Bold))
+            lbl_badge.setStyleSheet(f"color: {Colors.PRIMARY}; border: none; background: transparent;")
+
+            lbl_sep = QLabel("|", self.auth_banner)
+            lbl_sep.setStyleSheet("color: #9CA3AF; border: none; background: transparent;")
+
+            lbl_info = QLabel(f"연동 계정 : {email}   (최근 인증 : {last_date})", self.auth_banner)
+            lbl_info.setFont(QFont("Inter", 10.5))
+            lbl_info.setStyleSheet("color: #1F2937; border: none; background: transparent;")
+
+            btn_disconnect = QPushButton("구글 계정 연동 해제", self.auth_banner)
+            btn_disconnect.setFixedSize(150, 34)
+            btn_disconnect.setFont(QFont("Inter", 10, QFont.Weight.Bold))
+            btn_disconnect.setCursor(Qt.PointingHandCursor)
+            btn_disconnect.setStyleSheet("""
+                QPushButton {
+                    background-color: #FFF0F0;
+                    color: #E53E3E;
+                    border: 1px solid #FEB2B2;
+                    border-radius: 6px;
+                }
+                QPushButton:hover {
+                    background-color: #FED7D7;
+                }
+            """)
+            btn_disconnect.clicked.connect(self.on_disconnect_click)
+
+            self.auth_banner_layout.addWidget(lbl_badge)
+            self.auth_banner_layout.addWidget(lbl_sep)
+            self.auth_banner_layout.addWidget(lbl_info)
+            self.auth_banner_layout.addStretch()
+            self.auth_banner_layout.addWidget(btn_disconnect)
+        else:
+            self.auth_banner.setStyleSheet("""
+                QFrame#GoogleAuthBanner {
+                    background-color: #FFF5F5;
+                    border: 1px solid #FEB2B2;
+                    border-radius: 8px;
+                }
+            """)
+
+            lbl_warn = QLabel("● 구글 계정이 연결되지 않았습니다. 클라우드 백업/복원을 사용하려면 인증해 주세요.", self.auth_banner)
+            lbl_warn.setFont(QFont("Inter", 10.5, QFont.Weight.Bold))
+            lbl_warn.setStyleSheet("color: #C53030; border: none; background: transparent;")
+
+            btn_connect = QPushButton("  구글 계정 인증하기", self.auth_banner)
+            btn_connect.setFixedSize(150, 34)
+            btn_connect.setFont(QFont("Inter", 10, QFont.Weight.Bold))
+            btn_connect.setCursor(Qt.PointingHandCursor)
+            btn_connect.setIcon(get_icon("google.svg"))
+            btn_connect.setIconSize(QSize(16, 16))
+            btn_connect.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {Colors.PRIMARY};
+                    color: #FFFFFF;
+                    border: none;
+                    border-radius: 6px;
+                }}
+                QPushButton:hover {{
+                    background-color: {Colors.PRIMARY_HOVER};
+                }}
+            """)
+            btn_connect.clicked.connect(self.on_auth_click)
+
+            self.auth_banner_layout.addWidget(lbl_warn)
+            self.auth_banner_layout.addStretch()
+            self.auth_banner_layout.addWidget(btn_connect)
+
+    def on_auth_click(self):
+        if self.auth_worker and self.auth_worker.isRunning():
+            return
+
+        # 중복 클릭 방지 및 진행 상태 표시
+        for i in range(self.auth_banner_layout.count()):
+            w = self.auth_banner_layout.itemAt(i).widget()
+            if isinstance(w, QPushButton):
+                w.setEnabled(False)
+                w.setText("인증 진행 중...")
+
+        self.auth_worker = GoogleAuthWorker(self)
+        self.auth_worker.finished_signal.connect(self.on_auth_finished)
+        self.auth_worker.start()
+
+    def on_auth_finished(self, success: bool, msg: str):
+        # 메인 UI 스레드에서 안전하게 앱 창 포커스 복귀
+        win = self.window()
+        if win:
+            win.showNormal()
+            win.raise_()
+            win.activateWindow()
+
+        if success:
+            self.breadcrumb_stack = []
+            self.refresh_all()
+            self.auth_requested.emit()
+            CustomAlertDialog("인증 성공", "구글 계정 연동이 완료되었습니다.", self).exec()
+        else:
+            self.render_auth_banner()
+            CustomAlertDialog("인증 실패", f"구글 계정 연동 실패:\n\n{msg}", self).exec()
+    def on_disconnect_click(self):
+        dialog = CustomConfirmDialog(
+            "계정 연동 해제",
+            "구글 계정 연동을 해제하시겠습니까?<br>해제 시 클라우드 백업 및 복원 기능을 이용할 수 없습니다.",
+            self
+        )
+        if dialog.exec() == QDialog.Accepted:
+            if self.drive_service.disconnect():
+                self.breadcrumb_stack = []
+                self.current_items = []
+                self.table.setRowCount(0)
+                self.render_auth_banner()
+                self.render_breadcrumbs()
+                CustomAlertDialog("해제 완료", "구글 계정 연동이 성공적으로 해제되었습니다.", self).exec()
+
+    # =========================================================================
+    # 디렉토리 경로(Breadcrumb) 및 탐색 로직
+    # =========================================================================
+    def render_breadcrumbs(self):
+        while self.breadcrumb_layout.count():
+            item = self.breadcrumb_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        self.btn_up_dir.setEnabled(len(self.breadcrumb_stack) > 1)
+
+        if not self.breadcrumb_stack:
+            lbl_root = QLabel("📁 HairMate", self.breadcrumb_widget)
+            lbl_root.setFont(QFont("Inter", 11, QFont.Weight.Bold))
+            lbl_root.setStyleSheet("color: #374151; border: none; background: transparent;")
+            self.breadcrumb_layout.addWidget(lbl_root)
+            return
+
+        for idx, crumb in enumerate(self.breadcrumb_stack):
+            if idx > 0:
+                sep = QLabel("›", self.breadcrumb_widget)
+                sep.setFont(QFont("Inter", 12, QFont.Weight.Bold))
+                sep.setStyleSheet("color: #9CA3AF; border: none; background: transparent;")
+                self.breadcrumb_layout.addWidget(sep)
+
+            is_last = (idx == len(self.breadcrumb_stack) - 1)
+            prefix = "📁 " if idx == 0 else ""
+            btn = QPushButton(f"{prefix}{crumb['name']}", self.breadcrumb_widget)
+            btn.setCursor(Qt.PointingHandCursor if not is_last else Qt.ArrowCursor)
+            btn.setFont(QFont("Inter", 11, QFont.Weight.Bold if is_last else QFont.Weight.Normal))
+            btn.setStyleSheet(f"""
+                QPushButton {{
+                    background: transparent;
+                    color: {Colors.PRIMARY if is_last else '#374151'};
+                    border: none;
+                    padding: 2px 6px;
+                    border-radius: 4px;
+                }}
+                QPushButton:hover {{
+                    background-color: {'transparent' if is_last else '#F3F4F6'};
+                }}
+            """)
+            if not is_last:
+                btn.clicked.connect(lambda checked=False, target_idx=idx: self.navigate_to_crumb(target_idx))
+            self.breadcrumb_layout.addWidget(btn)
+
+    def navigate_to_crumb(self, idx: int):
+        self.breadcrumb_stack = self.breadcrumb_stack[:idx + 1]
+        self.load_current_view_items()
+
+    def navigate_up(self):
+        if len(self.breadcrumb_stack) <= 1:
+            return
+        self.breadcrumb_stack.pop()
+        self.load_current_view_items()
+
+    def on_table_double_clicked(self, row: int, col: int):
+        if row < 0 or row >= len(self.current_items):
+            return
+        item = self.current_items[row]
+        if item.get("is_folder"):
+            self.breadcrumb_stack.append({"id": item["id"], "name": item["name"]})
+            self.load_current_view_items()
+
+    # =========================================================================
+    # 데이터 조회 및 테이블 렌더링
+    # =========================================================================
     def refresh_all(self):
-        """화면 진입 및 새로고침 시 백업 목록과 최근 백업일 동시 갱신"""
-        self.load_backup_list()
+        """화면 진입 및 새로고침 시 계정 상태, 최근 백업일, 현재 디렉토리 목록 갱신"""
+        self.render_auth_banner()
         self.load_last_backup_date()
+        self.load_current_view_items()
 
     def load_last_backup_date(self):
-        """DB 기록 + 클라우드/로컬 백업(자동·수동 포함) 중 가장 최근 백업일 표시"""
+        """DB 기록 + 로컬 백업 폴더 중 가장 최근 백업일 표시"""
         candidates = []
 
         db_date = self.db_manager.get_setting("last_backup_date", default="")
         if db_date:
             candidates.append(db_date.strip()[:10])
 
-        # 클라우드 백업 목록(자동·수동 전체)의 최신 생성일 확인
-        for f in self.backup_files_data:
-            created_raw = f.get("createdTime", "")
-            if created_raw:
-                try:
-                    dt = datetime.fromisoformat(created_raw.replace("Z", "+00:00"))
-                    candidates.append(dt.strftime("%Y-%m-%d"))
-                except Exception:
-                    pass
-
-        # 로컬 자동·수동 백업 폴더의 파일명 날짜(YYYYMMDD) 확인
         for sub_dir in (os.path.join("백업", "자동백업"), os.path.join("백업", "수동백업")):
             if os.path.isdir(sub_dir):
                 for fname in os.listdir(sub_dir):
@@ -724,45 +1029,97 @@ class SettingsBackupRestoreView(QWidget):
                         candidates.append(f"{raw[:4]}-{raw[4:6]}-{raw[6:8]}")
 
         if candidates:
-            latest_date = max(candidates)
-            self.lbl_last_backup.setText(f"최근 백업일 : {latest_date}")
+            self.lbl_last_backup.setText(f"최근 백업일 : {max(candidates)}")
         else:
             self.lbl_last_backup.setText("최근 백업일 : 내역 없음")
 
-    def load_backup_list(self):
+    def load_current_view_items(self):
+        self.render_breadcrumbs()
         self.table.setRowCount(0)
-        self.backup_files_data = self.drive_service.list_all_backups()
+        self.current_items = []
 
-        if not self.backup_files_data:
+        if not self.drive_service.is_authenticated():
             return
 
-        total_count = len(self.backup_files_data)
-        self.table.setRowCount(total_count)
+        if self.load_worker and self.load_worker.isRunning():
+            return
 
-        for row, f in enumerate(self.backup_files_data):
-            row_num_str = str(total_count - row)
-            name = f.get('name', '')
-            size_bytes = int(f.get('size', 0)) if f.get('size') else 0
-            size_mb = round(size_bytes / (1024 * 1024), 1)
-            size_str = f"{size_mb} MB" if size_mb >= 0.1 else f"{round(size_bytes / 1024, 1)} KB"
+        self.btn_refresh.setEnabled(False)
+        self.btn_refresh.setText("불러오는 중...")
 
-            created_raw = f.get('createdTime', '')
-            created_str = created_raw
+        self.load_worker = DriveLoadWorker(
+            breadcrumb_stack=self.breadcrumb_stack,
+            parent=self
+        )
+        self.load_worker.loaded_signal.connect(self._on_items_loaded)
+        self.load_worker.failed_signal.connect(self._on_items_load_failed)
+        self.load_worker.start()
+
+    def _on_items_loaded(self, items: list, updated_stack: list):
+        self.btn_refresh.setEnabled(True)
+        self.btn_refresh.setText("목록 새로고침")
+
+        if updated_stack:
+            self.breadcrumb_stack = updated_stack
+            self.render_breadcrumbs()
+
+        self.current_items = items
+        self.render_table_items()
+
+    def _on_items_load_failed(self, err_msg: str):
+        self.btn_refresh.setEnabled(True)
+        self.btn_refresh.setText("목록 새로고침")
+        CustomAlertDialog("조회 오류", f"구글 드라이브 목록을 불러오지 못했습니다:\n\n{err_msg}", self).exec()
+
+    def render_table_items(self):
+        self.table.setRowCount(0)
+        if not self.current_items:
+            return
+
+        file_total = sum(1 for x in self.current_items if not x.get("is_folder"))
+        file_counter = file_total
+
+        self.table.setRowCount(len(self.current_items))
+
+        for row, item in enumerate(self.current_items):
+            is_folder = bool(item.get("is_folder"))
+            name = item.get("name", "")
+
+            if is_folder:
+                num_str = "폴더"
+                display_name = f"📁  {name}"
+                size_str = "폴더 (더블클릭)"
+            else:
+                num_str = str(file_counter)
+                file_counter -= 1
+                display_name = f"📄  {name}"
+                size_bytes = int(item.get("size", 0)) if item.get("size") else 0
+                size_mb = round(size_bytes / (1024 * 1024), 1)
+                size_str = f"{size_mb} MB" if size_mb >= 0.1 else f"{round(size_bytes / 1024, 1)} KB"
+
+            created_raw = item.get("createdTime", "")
+            created_str = "-"
             if created_raw:
                 try:
-                    dt = datetime.fromisoformat(created_raw.replace('Z', '+00:00'))
+                    dt = datetime.fromisoformat(created_raw.replace("Z", "+00:00"))
                     created_str = dt.strftime("%Y-%m-%d %H:%M")
                 except Exception:
-                    pass
+                    created_str = created_raw
 
-            item_num = QTableWidgetItem(row_num_str)
+            item_num = QTableWidgetItem(num_str)
             item_num.setTextAlignment(Qt.AlignCenter)
 
-            item_name = QTableWidgetItem(name)
+            item_name = QTableWidgetItem(display_name)
             item_name.setTextAlignment(Qt.AlignCenter)
+            if is_folder:
+                font_bold = QFont("Inter", 10, QFont.Weight.Bold)
+                item_name.setFont(font_bold)
+                item_name.setForeground(QColor(Colors.PRIMARY))
 
             item_size = QTableWidgetItem(size_str)
             item_size.setTextAlignment(Qt.AlignCenter)
+            if is_folder:
+                item_size.setForeground(QColor("#6B7280"))
 
             item_created = QTableWidgetItem(created_str)
             item_created.setTextAlignment(Qt.AlignCenter)
@@ -776,6 +1133,10 @@ class SettingsBackupRestoreView(QWidget):
     # 수동 백업 실행
     # =========================================================================
     def start_backup(self):
+        if not self.drive_service.is_authenticated():
+            CustomAlertDialog("구글 연동 필요", "먼저 상단의 [구글 계정 인증하기] 버튼으로 계정을 연동해 주세요.", self).exec()
+            return
+
         dialog = CustomConfirmDialog(
             "데이터 백업 확인",
             "현재 데이터를 로컬 및 구글 드라이브에 백업하시겠습니까?",
@@ -818,16 +1179,26 @@ class SettingsBackupRestoreView(QWidget):
         CustomAlertDialog("백업 실패", f"데이터 백업 중 오류가 발생했습니다:\n\n{error_msg}", self).exec()
 
     # =========================================================================
-    # 선택한 백업 파일 삭제
+    # 선택한 백업 파일 삭제 / 복원
     # =========================================================================
-    def delete_selected_backup(self):
+    def _get_selected_backup_file(self) -> dict | None:
         selected_rows = self.table.selectionModel().selectedRows()
         if not selected_rows:
-            CustomAlertDialog("백업 미선택", "삭제할 백업 파일을 목록에서 선택해 주세요.", self).exec()
-            return
+            CustomAlertDialog("백업 미선택", "백업 파일을 목록에서 선택해 주세요.", self).exec()
+            return None
 
         row = selected_rows[0].row()
-        file_info = self.backup_files_data[row]
+        item = self.current_items[row]
+        if item.get("is_folder"):
+            CustomAlertDialog("폴더 선택됨", "폴더는 복원하거나 삭제할 수 없습니다.\n폴더를 더블클릭하여 내부 백업 파일을 선택해 주세요.", self).exec()
+            return None
+        return item
+
+    def delete_selected_backup(self):
+        file_info = self._get_selected_backup_file()
+        if not file_info:
+            return
+
         file_id = file_info['id']
         file_name = file_info['name']
 
@@ -857,7 +1228,7 @@ class SettingsBackupRestoreView(QWidget):
             self.progress_popup.finish_close()
             self.progress_popup = None
 
-        self.refresh_all()
+        self.load_current_view_items()
         CustomAlertDialog("삭제 완료", f"백업 파일이 삭제되었습니다.\n({file_name})", self).exec()
 
     def on_delete_failed(self, error_msg: str):
@@ -867,17 +1238,11 @@ class SettingsBackupRestoreView(QWidget):
 
         CustomAlertDialog("삭제 실패", f"백업 파일 삭제 중 오류가 발생했습니다:\n\n{error_msg}", self).exec()
 
-    # =========================================================================
-    # 선택한 백업 파일로 복원
-    # =========================================================================
     def start_restore(self):
-        selected_rows = self.table.selectionModel().selectedRows()
-        if not selected_rows:
-            CustomAlertDialog("백업 미선택", "복원할 백업 파일을 목록에서 선택해 주세요.", self).exec()
+        file_info = self._get_selected_backup_file()
+        if not file_info:
             return
 
-        row = selected_rows[0].row()
-        file_info = self.backup_files_data[row]
         file_id = file_info['id']
         file_name = file_info['name']
 

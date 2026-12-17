@@ -13,7 +13,6 @@ from ui.booking_management_view import BookingManagementView
 from ui.sales_registration_view import SalesRegistrationView
 from ui.sales_cancel_view import SalesCancelView
 from ui.sales_analytics_view import SalesAnalyticsView
-from ui.settings_google_view import SettingsGoogleView
 from ui.settings_category_view import SettingsCategoryView
 from ui.settings_designer_view import SettingsDesignerView
 from ui.settings_backup_restore import SettingsBackupRestoreView
@@ -271,7 +270,6 @@ class MainWindow(QMainWindow):
         sub_layout.setContentsMargins(0, 0, 0, 0)
         sub_layout.setSpacing(2)
 
-        self.btn_sub_google = SidebarButton("구글 계정 인증", is_sub=True)
         self.btn_sub_designer = SidebarButton("디자이너 관리", is_sub=True)
         self.btn_sub_category = SidebarButton("시술 카테고리 관리", is_sub=True)
         self.btn_sub_consent = SidebarButton("동의서 출력", is_sub=True)
@@ -280,7 +278,6 @@ class MainWindow(QMainWindow):
         self.btn_sub_message = SidebarButton("문자 전송 관리", is_sub=True)
 
         self.sub_buttons = [
-            self.btn_sub_google, 
             self.btn_sub_designer, 
             self.btn_sub_category,
             self.btn_sub_consent, 
@@ -365,9 +362,6 @@ class MainWindow(QMainWindow):
 
         self.sales_analytics_page = SalesAnalyticsView()
         self.stack.addWidget(self.sales_analytics_page)
-
-        self.google_setting_page = SettingsGoogleView()
-        self.stack.addWidget(self.google_setting_page)
 
         self.designer_setting_page = SettingsDesignerView()
         self.stack.addWidget(self.designer_setting_page)
@@ -538,9 +532,7 @@ class MainWindow(QMainWindow):
             btn.setChecked(btn == target_btn)
         self.select_main_button(self.btn_setting)
         
-        if target_btn == self.btn_sub_google:
-            self.stack.setCurrentWidget(self.google_setting_page)
-        elif target_btn == self.btn_sub_designer:
+        if target_btn == self.btn_sub_designer:
             self.designer_setting_page.load_designer_list()
             self.stack.setCurrentWidget(self.designer_setting_page)
         elif target_btn == self.btn_sub_category:

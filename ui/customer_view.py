@@ -681,24 +681,18 @@ class CustomerView(QWidget):
         page_detail = QWidget()
         page_detail_layout = QVBoxLayout(page_detail)
         page_detail_layout.setContentsMargins(0, 0, 0, 0)
-        page_detail_layout.setSpacing(8)
-
-        lbl_detail_title = QLabel("고객 정보 조회", page_detail)
-        lbl_detail_title.setFont(QFont("Inter", 20, QFont.Bold))
-        lbl_detail_title.setStyleSheet("color: #000000; background: transparent;")
-        lbl_detail_title.setAlignment(Qt.AlignCenter)
-        page_detail_layout.addWidget(lbl_detail_title)
+        page_detail_layout.setSpacing(10)
 
         tab_button_layout = QHBoxLayout()
         tab_button_layout.setSpacing(8)
 
         self.btn_tab_info = QPushButton("상세정보", page_detail)
-        self.btn_tab_info.setFixedHeight(36)
+        self.btn_tab_info.setFixedHeight(38)
         self.btn_tab_info.setCursor(Qt.PointingHandCursor)
         self.btn_tab_info.setFont(QFont("Inter", 12, QFont.Bold))
 
         self.btn_tab_stats = QPushButton("방문 및 통계", page_detail)
-        self.btn_tab_stats.setFixedHeight(36)
+        self.btn_tab_stats.setFixedHeight(38)
         self.btn_tab_stats.setCursor(Qt.PointingHandCursor)
         self.btn_tab_stats.setFont(QFont("Inter", 12, QFont.Bold))
 
@@ -1027,7 +1021,7 @@ class CustomerView(QWidget):
 
         self.detail_tab_stack.addWidget(tab1_widget)
 
-        page_detail_layout.addWidget(self.detail_tab_stack)
+        page_detail_layout.addWidget(self.detail_tab_stack, 1)
         self.right_stack.addWidget(page_detail)
 
         right_main_layout.addWidget(self.right_stack)

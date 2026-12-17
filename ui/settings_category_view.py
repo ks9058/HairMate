@@ -1153,8 +1153,27 @@ class SettingsCategoryView(QWidget):
 
     def setup_ui(self):
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(30, 18, 30, 18)
-        main_layout.setSpacing(12)
+        main_layout.setContentsMargins(40, 26, 40, 26)
+        main_layout.setSpacing(14)
+
+        # 상단 페이지 헤더 (다른 설정 화면과 위치/크기 통일)
+        header_box = QVBoxLayout()
+        header_box.setSpacing(6)
+
+        lbl_page_title = QLabel("시술 카테고리 및 포인트 관리", self)
+        lbl_page_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
+        lbl_page_title.setStyleSheet("color: #000000; border: none;")
+
+        lbl_page_sub = QLabel(
+            "시술 카테고리와 항목을 추가·수정·순서 변경하고, 일반 시술 결제 시 기본 적립되는 포인트 비율을 설정합니다.",
+            self
+        )
+        lbl_page_sub.setFont(QFont("Inter", 11))
+        lbl_page_sub.setStyleSheet("color: #666666; border: none;")
+
+        header_box.addWidget(lbl_page_title)
+        header_box.addWidget(lbl_page_sub)
+        main_layout.addLayout(header_box)
 
         # 0. 상단 일반 시술 포인트 적립률 설정 바 (우측 상단 정렬)
         rate_bar = QFrame(self)

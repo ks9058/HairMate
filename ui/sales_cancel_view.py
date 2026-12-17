@@ -3,7 +3,8 @@ import re
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineEdit,
     QPushButton, QTableWidget, QTableWidgetItem, QHeaderView,
-    QFrame, QDialog, QAbstractItemView, QDateEdit, QToolTip, QComboBox
+    QFrame, QDialog, QAbstractItemView, QDateEdit, QToolTip, QComboBox,
+    QCalendarWidget
 )
 from PySide6.QtCore import Qt, QDate
 from PySide6.QtGui import QFont, QCursor, QColor, QPainterPath, QTextDocument, QPainter, QPen, QPixmap
@@ -66,6 +67,97 @@ def get_resource_arrow_path(direction: str = "down") -> str:
         pixmap.save(file_path, "PNG")
 
     return file_path.replace("\\", "/")
+
+
+def get_calendar_widget_style() -> str:
+    """예약관리와 동일한 캘린더 위젯 스타일"""
+    return f"""
+        QCalendarWidget {{
+            background-color: #FFFFFF;
+            border: none;
+            border-radius: 6px;
+        }}
+        QCalendarWidget QWidget#qt_calendar_navigationbar {{
+            background-color: {Colors.PRIMARY};
+            min-height: 40px;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
+            border-bottom-left-radius: 0px;
+            border-bottom-right-radius: 0px;
+        }}
+        QCalendarWidget QToolButton {{
+            color: #FFFFFF;
+            font-size: 13px;
+            font-weight: bold;
+            background-color: transparent;
+            border: none;
+            margin: 2px;
+            padding: 4px 6px;
+        }}
+        QCalendarWidget QToolButton#qt_calendar_monthbutton,
+        QCalendarWidget QToolButton#qt_calendar_yearbutton {{
+            padding-right: 18px;
+        }}
+        QCalendarWidget QToolButton#qt_calendar_monthbutton::menu-indicator,
+        QCalendarWidget QToolButton#qt_calendar_yearbutton::menu-indicator {{
+            subcontrol-origin: padding;
+            subcontrol-position: center right;
+            right: 4px;
+            top: 0px;
+        }}
+        QCalendarWidget QToolButton:hover {{
+            background-color: {Colors.PRIMARY_HOVER};
+            border-radius: 4px;
+        }}
+        QCalendarWidget QMenu {{
+            background-color: #FFFFFF;
+            color: #000000;
+            font-size: 12px;
+            border: 1px solid #B0B0B0;
+        }}
+        QCalendarWidget QMenu::item {{
+            padding: 6px 20px;
+            color: #000000;
+        }}
+        QCalendarWidget QMenu::item:selected {{
+            background-color: #555555;
+            color: #FFFFFF;
+            font-weight: bold;
+        }}
+        QCalendarWidget QSpinBox {{
+            color: #FFFFFF;
+            background-color: transparent;
+            font-weight: bold;
+            font-size: 13px;
+            selection-background-color: {Colors.PRIMARY_HOVER};
+            selection-color: #FFFFFF;
+        }}
+        QCalendarWidget QAbstractItemView:enabled {{
+            color: #000000;
+            background-color: #FFFFFF;
+            selection-background-color: #4B5563;
+            selection-color: #FFFFFF;
+            font-size: 12px;
+            font-weight: bold;
+            outline: none;
+        }}
+        QCalendarWidget QAbstractItemView::item:selected {{
+            background-color: #4B5563;
+            color: #FFFFFF;
+            border-radius: 4px;
+        }}
+        QCalendarWidget QAbstractItemView::item:hover {{
+            background-color: #E5E7EB;
+            color: #111827;
+        }}
+        QCalendarWidget QWidget#qt_calendar_calendarview {{
+            background-color: #FFFFFF;
+            border-top-left-radius: 0px;
+            border-top-right-radius: 0px;
+            border-bottom-left-radius: 6px;
+            border-bottom-right-radius: 6px;
+        }}
+    """
 
 
 class RoundedHeader(QHeaderView):
@@ -342,6 +434,7 @@ class SalesCancelView(QWidget):
         cal = self.date_filter.calendarWidget()
         if cal:
             cal.setNavigationBarVisible(True)
+            cal.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
 
         self.date_filter.setStyleSheet(f"""
             QDateEdit {{
@@ -349,71 +442,7 @@ class SalesCancelView(QWidget):
                 background: transparent;
                 color: #000000;
             }}
-            QCalendarWidget QWidget#qt_calendar_navigationbar {{
-                background-color: {Colors.PRIMARY};
-                min-height: 40px;
-            }}
-            QCalendarWidget QToolButton {{
-                color: #FFFFFF;
-                font-size: 13px;
-                font-weight: bold;
-                background-color: transparent;
-                border: none;
-                margin: 2px;
-                padding: 4px 6px;
-            }}
-            QCalendarWidget QToolButton#qt_calendar_monthbutton,
-            QCalendarWidget QToolButton#qt_calendar_yearbutton {{
-                padding-right: 18px;
-            }}
-            QCalendarWidget QToolButton#qt_calendar_monthbutton::menu-indicator,
-            QCalendarWidget QToolButton#qt_calendar_yearbutton::menu-indicator {{
-                subcontrol-origin: padding;
-                subcontrol-position: center right;
-                right: 4px;
-                top: 0px;
-            }}
-            QCalendarWidget QToolButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-                border-radius: 4px;
-            }}
-            QCalendarWidget QMenu {{
-                background-color: #FFFFFF;
-                color: #000000;
-                font-size: 12px;
-                border: 1px solid #B0B0B0;
-            }}
-            QCalendarWidget QMenu::item {{
-                padding: 6px 20px;
-                color: #000000;
-            }}
-            QCalendarWidget QMenu::item:selected {{
-                background-color: #555555;
-                color: #FFFFFF;
-                font-weight: bold;
-            }}
-            QCalendarWidget QSpinBox {{
-                color: #FFFFFF;
-                background-color: transparent;
-                font-weight: bold;
-                font-size: 13px;
-                selection-background-color: {Colors.PRIMARY_HOVER};
-                selection-color: #FFFFFF;
-            }}
-            QCalendarWidget QAbstractItemView:enabled {{
-                color: #000000;
-                background-color: #FFFFFF;
-                selection-background-color: {Colors.PRIMARY};
-                selection-color: #FFFFFF;
-                font-size: 12px;
-            }}
-            QCalendarWidget QAbstractItemView::item:hover {{
-                background-color: #666666;
-                color: #FFFFFF;
-            }}
-            QCalendarWidget QWidget#qt_calendar_calendarview {{
-                background-color: #FFFFFF;
-            }}
+            {get_calendar_widget_style()}
         """)
 
         btn_clear_date = QPushButton("전체보기", date_box)

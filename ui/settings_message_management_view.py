@@ -264,23 +264,23 @@ class MessageManagementView(QWidget):
         content = QWidget()
         content.setStyleSheet(f"background-color: {Colors.BACKGROUND};")
         main_layout = QVBoxLayout(content)
-        main_layout.setContentsMargins(28, 22, 28, 28)
+        main_layout.setContentsMargins(40, 26, 40, 28)
         main_layout.setSpacing(16)
 
-        # 상단 페이지 타이틀 (검정색)
+        # 상단 페이지 타이틀 (위치 및 글자 크기 통일)
         title_box = QVBoxLayout()
-        title_box.setSpacing(4)
+        title_box.setSpacing(6)
 
         lbl_page_title = QLabel("문자 전송 관리 (솔라피 API 연동)", content)
-        lbl_page_title.setFont(QFont("Inter", 18, QFont.Weight.Bold))
+        lbl_page_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
         lbl_page_title.setStyleSheet("color: #000000; border: none;")
 
         lbl_page_desc = QLabel(
             "매장 상호명 등록 및 선결제 충전·사용·취소 시 고객에게 자동으로 안내 문자를 발송하는 기능입니다.",
             content,
         )
-        lbl_page_desc.setFont(QFont("Inter", 10))
-        lbl_page_desc.setStyleSheet(f"color: {Colors.TEXT_MUTED}; border: none;")
+        lbl_page_desc.setFont(QFont("Inter", 11))
+        lbl_page_desc.setStyleSheet("color: #666666; border: none;")
 
         title_box.addWidget(lbl_page_title)
         title_box.addWidget(lbl_page_desc)

@@ -211,8 +211,32 @@ class SettingsDesignerView(QWidget):
         self.load_designer_list()
 
     def setup_ui(self):
-        main_layout = QHBoxLayout(self)
-        main_layout.setContentsMargins(25, 15, 25, 25)
+        root_layout = QVBoxLayout(self)
+        root_layout.setContentsMargins(40, 26, 40, 26)
+        root_layout.setSpacing(20)
+
+        # 0. 상단 페이지 헤더 (다른 설정 화면과 위치 및 글자 크기 통일)
+        header_box = QVBoxLayout()
+        header_box.setSpacing(6)
+
+        lbl_page_title = QLabel("디자이너 및 직원 관리", self)
+        lbl_page_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
+        lbl_page_title.setStyleSheet("color: #000000; border: none;")
+
+        lbl_page_sub = QLabel(
+            "매장 디자이너 및 직원을 신규 등록하거나 기존 직원의 이름·연락처·직급 정보를 수정·삭제할 수 있습니다.",
+            self
+        )
+        lbl_page_sub.setFont(QFont("Inter", 11))
+        lbl_page_sub.setStyleSheet("color: #666666; border: none;")
+
+        header_box.addWidget(lbl_page_title)
+        header_box.addWidget(lbl_page_sub)
+        root_layout.addLayout(header_box)
+
+        # 하단 좌/우 분할 메인 영역
+        main_layout = QHBoxLayout()
+        main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(20)
 
         # -------------------------------------------------------------
@@ -573,6 +597,7 @@ class SettingsDesignerView(QWidget):
         right_layout.addStretch(1)
 
         main_layout.addWidget(right_container, 2)
+        root_layout.addLayout(main_layout, 1)
 
     def set_submit_button_dirty(self, is_dirty: bool):
         """수정 모드에서 변경 사항 존재 여부에 따라 버튼 텍스트에 빨간색 * 표시"""
