@@ -132,7 +132,7 @@ SCROLLBAR_STYLE = """
 
 
 class RoundedTableHeader(QHeaderView):
-    """상단 양쪽 모서리만 라운드가 적용되고 하단은 일직선인 테이블 헤더 뷰"""
+    """상단 양쪽 모서리만 라운드가 적용되고 하단은 일직선인 테이블 헤더 뷰 (틈새/흰색 비침 방지)"""
 
     def __init__(self, orientation, parent=None):
         super().__init__(orientation, parent)
@@ -141,9 +141,20 @@ class RoundedTableHeader(QHeaderView):
     def paintSection(self, painter, rect, logicalIndex):
         painter.save()
 
-        r = 6.0
-        x, y, w, h = float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height())
+        r = 8.0
         count = self.count()
+
+        # 이웃 컬럼 사이 하얀색 틈새 방지를 위해 마지막 컬럼을 제외하고 우측을 1px 확장
+        x = float(rect.x())
+        y = float(rect.y())
+        w = float(rect.width()) + (1.0 if logicalIndex < count - 1 else 0.0)
+        h = float(rect.height())
+
+        # 양 끝 둥근 모서리만 안티앨리어싱 적용, 중간 섹션은 끄고 그려서 선명하게 채움
+        if logicalIndex == 0 or logicalIndex == count - 1 or count == 1:
+            painter.setRenderHint(QPainter.Antialiasing, True)
+        else:
+            painter.setRenderHint(QPainter.Antialiasing, False)
 
         path = QPainterPath()
         if count == 1:
@@ -169,7 +180,7 @@ class RoundedTableHeader(QHeaderView):
             path.lineTo(x, y + h)
             path.closeSubpath()
         else:
-            path.addRect(rect)
+            path.addRect(x, y, w, h)
 
         painter.fillPath(path, QColor(Colors.PRIMARY))
 
@@ -235,8 +246,8 @@ def get_calendar_widget_style() -> str:
         QCalendarWidget QWidget#qt_calendar_navigationbar {{
             background-color: {Colors.PRIMARY};
             min-height: 40px;
-            border-top-left-radius: 6px;
-            border-top-right-radius: 6px;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
             border-bottom-left-radius: 0px;
             border-bottom-right-radius: 0px;
         }}
@@ -1372,7 +1383,7 @@ class BookingManagementView(QWidget):
     proceed_to_payment = Signal(dict)
 
     SLOT_START_HOUR = 9
-    SLOT_END_HOUR = 20
+    SLOT_END_HOUR = 21
     HALF_HOUR_HEIGHT = 58
 
     def __init__(self, parent=None):
@@ -1391,54 +1402,23 @@ class BookingManagementView(QWidget):
         self.setStyleSheet(f"background-color: {Colors.BACKGROUND};")
 
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(24, 14, 24, 20)
-        main_layout.setSpacing(10)
+        main_layout.setContentsMargins(25, 15, 25, 25)
+        main_layout.setSpacing(12)
 
         # =====================================================================
-        # 1. 상단 1행: 타이틀 ('예약 현황') + [+ 신규 예약 등록] 버튼
+        # 상단 1행 통합 바: 날짜 네비게이션 + 뷰 모드 탭 + 필터/검색 + [+ 신규 예약 등록]
         # =====================================================================
-        title_bar = QHBoxLayout()
-        title_bar.setSpacing(10)
-
-        lbl_title = QLabel("예약 현황", self)
-        lbl_title.setFont(QFont("Inter", 18, QFont.Weight.Bold))
-        lbl_title.setStyleSheet("color: #0F172A; border: none;")
-        title_bar.addWidget(lbl_title)
-        title_bar.addStretch()
-
-        btn_new_booking = QPushButton("+ 신규 예약 등록", self)
-        btn_new_booking.setFixedSize(140, 36)
-        btn_new_booking.setCursor(Qt.PointingHandCursor)
-        btn_new_booking.setFont(QFont("Inter", 11, QFont.Weight.Bold))
-        btn_new_booking.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
-        btn_new_booking.clicked.connect(lambda: self.open_reservation_dialog())
-        title_bar.addWidget(btn_new_booking)
-        main_layout.addLayout(title_bar)
-
-        # =====================================================================
-        # 2. 상단 2행: 날짜 네비게이션 + 뷰 모드 탭 (일간 타임테이블 / 리스트 보기) + 필터/검색
-        # =====================================================================
-        sub_bar = QHBoxLayout()
-        sub_bar.setSpacing(8)
+        top_bar = QHBoxLayout()
+        top_bar.setSpacing(8)
 
         btn_prev = QPushButton("‹", self)
-        btn_prev.setFixedSize(30, 34)
+        btn_prev.setFixedSize(30, 36)
         btn_prev.setCursor(Qt.PointingHandCursor)
         btn_prev.setStyleSheet(self._nav_btn_style())
         btn_prev.clicked.connect(lambda: self._shift_date(-1))
 
         self.btn_date_display = QPushButton(self)
-        self.btn_date_display.setFixedSize(210, 34)
+        self.btn_date_display.setFixedSize(205, 36)
         self.btn_date_display.setCursor(Qt.PointingHandCursor)
         self.btn_date_display.setToolTip("클릭하여 달력에서 원하는 날짜로 바로 이동")
         self.btn_date_display.setFont(QFont("Inter", 12, QFont.Weight.Bold))
@@ -1458,13 +1438,13 @@ class BookingManagementView(QWidget):
         self.btn_date_display.clicked.connect(self._open_date_picker_popup)
 
         btn_next = QPushButton("›", self)
-        btn_next.setFixedSize(30, 34)
+        btn_next.setFixedSize(30, 36)
         btn_next.setCursor(Qt.PointingHandCursor)
         btn_next.setStyleSheet(self._nav_btn_style())
         btn_next.clicked.connect(lambda: self._shift_date(1))
 
         btn_today = QPushButton("오늘", self)
-        btn_today.setFixedSize(50, 34)
+        btn_today.setFixedSize(50, 36)
         btn_today.setCursor(Qt.PointingHandCursor)
         btn_today.setStyleSheet("""
             QPushButton {
@@ -1481,11 +1461,11 @@ class BookingManagementView(QWidget):
         """)
         btn_today.clicked.connect(self._go_today)
 
-        sub_bar.addWidget(btn_prev)
-        sub_bar.addWidget(self.btn_date_display)
-        sub_bar.addWidget(btn_next)
-        sub_bar.addWidget(btn_today)
-        sub_bar.addSpacing(6)
+        top_bar.addWidget(btn_prev)
+        top_bar.addWidget(self.btn_date_display)
+        top_bar.addWidget(btn_next)
+        top_bar.addWidget(btn_today)
+        top_bar.addSpacing(4)
 
         seg_box = QFrame(self)
         seg_box.setFixedHeight(36)
@@ -1502,24 +1482,24 @@ class BookingManagementView(QWidget):
         self.mode_group = QButtonGroup(self)
         self.mode_group.setExclusive(True)
 
-        self.btn_mode_daily = self._create_mode_btn("일간 타임테이블", "daily", 118, seg_box)
-        self.btn_mode_list = self._create_mode_btn("리스트 보기", "list", 96, seg_box)
+        self.btn_mode_daily = self._create_mode_btn("일간 타임테이블", "daily", 116, seg_box)
+        self.btn_mode_list = self._create_mode_btn("리스트 보기", "list", 94, seg_box)
 
         for idx, b in enumerate([self.btn_mode_daily, self.btn_mode_list]):
             self.mode_group.addButton(b, idx)
             seg_layout.addWidget(b)
         self.btn_mode_daily.setChecked(True)
 
-        sub_bar.addWidget(seg_box)
-        sub_bar.addStretch()
+        top_bar.addWidget(seg_box)
+        top_bar.addStretch()
 
         self.combo_filter_designer = QComboBox(self)
-        self.combo_filter_designer.setFixedSize(215, 34)
+        self.combo_filter_designer.setFixedSize(195, 36)
         self.combo_filter_designer.setStyleSheet(get_unified_combo_style())
         self.combo_filter_designer.currentIndexChanged.connect(self.refresh_reservations)
 
         self.combo_filter_status = QComboBox(self)
-        self.combo_filter_status.setFixedSize(118, 34)
+        self.combo_filter_status.setFixedSize(135, 36)
         self.combo_filter_status.setStyleSheet(get_unified_combo_style())
         self.combo_filter_status.addItem("상태: 전체", "all")
         for st in ["예약완료", "방문완료", "취소", "노쇼"]:
@@ -1529,7 +1509,7 @@ class BookingManagementView(QWidget):
         self.txt_search = QLineEdit(self)
         self.txt_search.setPlaceholderText("검색: 고객명/연락처")
         self.txt_search.setClearButtonEnabled(True)
-        self.txt_search.setFixedSize(175, 34)
+        self.txt_search.setFixedSize(160, 36)
         self.txt_search.setStyleSheet(f"""
             QLineEdit {{
                 background-color: #FFFFFF;
@@ -1545,13 +1525,31 @@ class BookingManagementView(QWidget):
         """)
         self.txt_search.textChanged.connect(self._on_search_text_changed)
 
-        sub_bar.addWidget(self.combo_filter_designer)
-        sub_bar.addWidget(self.combo_filter_status)
-        sub_bar.addWidget(self.txt_search)
-        main_layout.addLayout(sub_bar)
+        btn_new_booking = QPushButton("+ 신규 예약 등록", self)
+        btn_new_booking.setFixedSize(132, 36)
+        btn_new_booking.setCursor(Qt.PointingHandCursor)
+        btn_new_booking.setFont(QFont("Inter", 11, QFont.Weight.Bold))
+        btn_new_booking.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.PRIMARY};
+                color: #FFFFFF;
+                border: none;
+                border-radius: 8px;
+            }}
+            QPushButton:hover {{
+                background-color: {Colors.PRIMARY_HOVER};
+            }}
+        """)
+        btn_new_booking.clicked.connect(lambda: self.open_reservation_dialog())
+
+        top_bar.addWidget(self.combo_filter_designer)
+        top_bar.addWidget(self.combo_filter_status)
+        top_bar.addWidget(self.txt_search)
+        top_bar.addWidget(btn_new_booking)
+        main_layout.addLayout(top_bar)
 
         # =====================================================================
-        # 3. 메인 콘텐츠 스택 (0: 일간 타임테이블, 1: 리스트 보기)
+        # 메인 콘텐츠 스택 (0: 일간 타임테이블, 1: 리스트 보기)
         # =====================================================================
         self.view_stack = QStackedWidget(self)
 
@@ -1567,9 +1565,8 @@ class BookingManagementView(QWidget):
         self.daily_container.setObjectName("DailyContainer")
         self.daily_container.setStyleSheet("""
             QFrame#DailyContainer {
-                background-color: #FFFFFF;
+                background-color: transparent;
                 border: none;
-                border-radius: 6px;
             }
         """)
         daily_outer = QVBoxLayout(self.daily_container)
@@ -1578,13 +1575,13 @@ class BookingManagementView(QWidget):
 
         self.daily_header_widget = QWidget(self.daily_container)
         self.daily_header_widget.setObjectName("DailyHeaderWidget")
-        self.daily_header_widget.setFixedHeight(42)
+        self.daily_header_widget.setFixedHeight(40)
         self.daily_header_widget.setAttribute(Qt.WA_StyledBackground, True)
         self.daily_header_widget.setStyleSheet(f"""
             QWidget#DailyHeaderWidget {{
                 background-color: {Colors.PRIMARY};
-                border-top-left-radius: 6px;
-                border-top-right-radius: 6px;
+                border-top-left-radius: 8px;
+                border-top-right-radius: 8px;
                 border-bottom-left-radius: 0px;
                 border-bottom-right-radius: 0px;
             }}
@@ -1603,8 +1600,8 @@ class BookingManagementView(QWidget):
                 border: none;
                 border-top-left-radius: 0px;
                 border-top-right-radius: 0px;
-                border-bottom-left-radius: 6px;
-                border-bottom-right-radius: 6px;
+                border-bottom-left-radius: 8px;
+                border-bottom-right-radius: 8px;
             }
         """)
         self.daily_scroll.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
@@ -1623,7 +1620,7 @@ class BookingManagementView(QWidget):
 
         list_inner = QFrame(list_outer)
         list_inner.setObjectName("ListInner")
-        list_inner.setStyleSheet("QFrame#ListInner { background-color: #FFFFFF; border-radius: 6px; }")
+        list_inner.setStyleSheet("QFrame#ListInner { background-color: transparent; border: none; }")
         list_inner.setAttribute(Qt.WA_StyledBackground, True)
         list_i_layout = QVBoxLayout(list_inner)
         list_i_layout.setContentsMargins(0, 0, 0, 0)
@@ -1699,7 +1696,10 @@ class BookingManagementView(QWidget):
             QTableWidget {
                 background-color: #FFFFFF;
                 border: none;
-                border-radius: 6px;
+                border-top-left-radius: 8px;
+                border-top-right-radius: 8px;
+                border-bottom-left-radius: 6px;
+                border-bottom-right-radius: 6px;
                 font-size: 13px;
                 color: #000000;
                 outline: none;
@@ -1893,18 +1893,26 @@ class BookingManagementView(QWidget):
         corner_lbl = QLabel("시간", self.daily_header_widget)
         corner_lbl.setFixedWidth(68)
         corner_lbl.setAlignment(Qt.AlignCenter)
-        corner_lbl.setFont(QFont("Inter", 11, QFont.Weight.Bold))
-        corner_lbl.setStyleSheet("color: #FFFFFF; border: none; background: transparent;")
+        corner_lbl.setStyleSheet("""
+            QLabel {
+                color: #FFFFFF;
+                font-size: 13px;
+                font-weight: bold;
+                border: none;
+                background: transparent;
+            }
+        """)
         self.daily_header_layout.addWidget(corner_lbl)
 
         for d in visible_designers:
             title = format_designer_label(d.get("name", ""), d.get("position", ""))
             col_lbl = QLabel(title, self.daily_header_widget)
             col_lbl.setAlignment(Qt.AlignCenter)
-            col_lbl.setFont(QFont("Inter", 12, QFont.Weight.Bold))
             col_lbl.setStyleSheet("""
                 QLabel {
                     color: #FFFFFF;
+                    font-size: 13px;
+                    font-weight: bold;
                     border: none;
                     border-left: 1px solid rgba(255, 255, 255, 0.25);
                     background: transparent;

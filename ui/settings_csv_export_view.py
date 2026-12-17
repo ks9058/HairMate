@@ -92,7 +92,7 @@ class SettingsCsvExportView(QWidget):
 
     def setup_ui(self):
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(40, 30, 40, 30)
+        main_layout.setContentsMargins(40, 26, 40, 30)
         main_layout.setSpacing(25)
 
         # 1. 상단 헤더
@@ -100,12 +100,12 @@ class SettingsCsvExportView(QWidget):
         header_box.setSpacing(6)
 
         lbl_title = QLabel("데이터 CSV 파일 내보내기", self)
-        lbl_title.setFont(QFont("Inter", 22, QFont.Bold))
-        lbl_title.setStyleSheet("color: #000000;")
+        lbl_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
+        lbl_title.setStyleSheet("color: #000000; border: none;")
 
         lbl_sub = QLabel("시스템에 저장된 고객 정보, 동의 이력 및 매출 결제 내역을 MS Excel 호환 CSV 파일로 저장합니다.", self)
         lbl_sub.setFont(QFont("Inter", 11))
-        lbl_sub.setStyleSheet("color: #666666;")
+        lbl_sub.setStyleSheet("color: #666666; border: none;")
 
         header_box.addWidget(lbl_title)
         header_box.addWidget(lbl_sub)

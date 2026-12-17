@@ -101,7 +101,6 @@ class BackupManager:
         if not self._create_encrypted_snapshot(auto_path):
             return False, "로컬 자동 백업 파일 생성에 실패했습니다."
 
-        # 자동 백업 완료 시에도 DB의 최근 백업일 갱신
         try:
             from core.db_manager import DBManager
             DBManager().set_setting("last_backup_date", now.strftime("%Y-%m-%d"))
@@ -111,7 +110,7 @@ class BackupManager:
         drive_uploaded = False
         if self.drive_service.is_authenticated():
             try:
-                self.drive_service.upload_backup(auto_path)
+                self.drive_service.upload_backup(auto_path, backup_type="자동")
                 drive_uploaded = True
             except Exception as e:
                 print(f"[Auto Backup Drive Upload Warning] {e}")
@@ -143,7 +142,7 @@ class BackupManager:
         if upload_to_drive:
             if require_drive or self.drive_service.is_authenticated():
                 try:
-                    self.drive_service.upload_backup(local_path)
+                    self.drive_service.upload_backup(local_path, backup_type="수동")
                     return True, f"로컬 및 Google Drive 수동 백업이 완료되었습니다.\n({filename})", info
                 except Exception as e:
                     if require_drive:

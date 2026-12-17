@@ -3,7 +3,8 @@ import calendar
 from datetime import datetime
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
-    QFrame, QStackedWidget, QComboBox, QDateEdit, QGridLayout
+    QFrame, QStackedWidget, QComboBox, QDateEdit, QGridLayout,
+    QCalendarWidget
 )
 from PySide6.QtCore import Qt, QDate, Signal
 from PySide6.QtGui import QFont, QColor, QPainter, QPen, QBrush, QPainterPath, QPixmap
@@ -39,6 +40,97 @@ def get_resource_arrow_path(direction: str = "down") -> str:
         pixmap.save(file_path, "PNG")
 
     return file_path.replace("\\", "/")
+
+
+def get_calendar_widget_style() -> str:
+    """예약관리와 동일한 캘린더 위젯 스타일"""
+    return f"""
+        QCalendarWidget {{
+            background-color: #FFFFFF;
+            border: none;
+            border-radius: 6px;
+        }}
+        QCalendarWidget QWidget#qt_calendar_navigationbar {{
+            background-color: {Colors.PRIMARY};
+            min-height: 40px;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
+            border-bottom-left-radius: 0px;
+            border-bottom-right-radius: 0px;
+        }}
+        QCalendarWidget QToolButton {{
+            color: #FFFFFF;
+            font-size: 13px;
+            font-weight: bold;
+            background-color: transparent;
+            border: none;
+            margin: 2px;
+            padding: 4px 6px;
+        }}
+        QCalendarWidget QToolButton#qt_calendar_monthbutton,
+        QCalendarWidget QToolButton#qt_calendar_yearbutton {{
+            padding-right: 18px;
+        }}
+        QCalendarWidget QToolButton#qt_calendar_monthbutton::menu-indicator,
+        QCalendarWidget QToolButton#qt_calendar_yearbutton::menu-indicator {{
+            subcontrol-origin: padding;
+            subcontrol-position: center right;
+            right: 4px;
+            top: 0px;
+        }}
+        QCalendarWidget QToolButton:hover {{
+            background-color: {Colors.PRIMARY_HOVER};
+            border-radius: 4px;
+        }}
+        QCalendarWidget QMenu {{
+            background-color: #FFFFFF;
+            color: #000000;
+            font-size: 12px;
+            border: 1px solid #B0B0B0;
+        }}
+        QCalendarWidget QMenu::item {{
+            padding: 6px 20px;
+            color: #000000;
+        }}
+        QCalendarWidget QMenu::item:selected {{
+            background-color: #555555;
+            color: #FFFFFF;
+            font-weight: bold;
+        }}
+        QCalendarWidget QSpinBox {{
+            color: #FFFFFF;
+            background-color: transparent;
+            font-weight: bold;
+            font-size: 13px;
+            selection-background-color: {Colors.PRIMARY_HOVER};
+            selection-color: #FFFFFF;
+        }}
+        QCalendarWidget QAbstractItemView:enabled {{
+            color: #000000;
+            background-color: #FFFFFF;
+            selection-background-color: #4B5563;
+            selection-color: #FFFFFF;
+            font-size: 12px;
+            font-weight: bold;
+            outline: none;
+        }}
+        QCalendarWidget QAbstractItemView::item:selected {{
+            background-color: #4B5563;
+            color: #FFFFFF;
+            border-radius: 4px;
+        }}
+        QCalendarWidget QAbstractItemView::item:hover {{
+            background-color: #E5E7EB;
+            color: #111827;
+        }}
+        QCalendarWidget QWidget#qt_calendar_calendarview {{
+            background-color: #FFFFFF;
+            border-top-left-radius: 0px;
+            border-top-right-radius: 0px;
+            border-bottom-left-radius: 6px;
+            border-bottom-right-radius: 6px;
+        }}
+    """
 
 
 class ClickableDayCell(QFrame):
@@ -317,35 +409,22 @@ class SalesAnalyticsView(QWidget):
 
     def setup_ui(self):
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(25, 6, 25, 14)
-        main_layout.setSpacing(6)
+        main_layout.setContentsMargins(25, 15, 25, 14)
+        main_layout.setSpacing(8)
 
         arrow_down_path = get_resource_arrow_path("down")
 
-        # 1. 상단 타이틀 Header Frame
-        self.header_frame = QFrame(self)
-        self.header_frame.setFixedHeight(44)
-        h_layout = QHBoxLayout(self.header_frame)
-        h_layout.setContentsMargins(0, 4, 0, 4)
-
-        self.lbl_title = QLabel("매출 캘린더", self.header_frame)
-        self.lbl_title.setFont(QFont("Inter", 20, QFont.Weight.Bold))
-        self.lbl_title.setStyleSheet("color: #000000;")
-        h_layout.addWidget(self.lbl_title, 0, Qt.AlignCenter)
-
-        main_layout.addWidget(self.header_frame)
-
-        # 2. 탭 전환 버튼 영역
+        # 1. 탭 전환 버튼 영역 (최상단 배치)
         tab_btn_layout = QHBoxLayout()
         tab_btn_layout.setSpacing(8)
 
         self.btn_tab_calendar = QPushButton("매출 캘린더", self)
-        self.btn_tab_calendar.setFixedHeight(34)
+        self.btn_tab_calendar.setFixedHeight(36)
         self.btn_tab_calendar.setCursor(Qt.PointingHandCursor)
         self.btn_tab_calendar.setFont(QFont("Inter", 11.5, QFont.Weight.Bold))
 
         self.btn_tab_detail = QPushButton("상세 분석", self)
-        self.btn_tab_detail.setFixedHeight(34)
+        self.btn_tab_detail.setFixedHeight(36)
         self.btn_tab_detail.setCursor(Qt.PointingHandCursor)
         self.btn_tab_detail.setFont(QFont("Inter", 11.5, QFont.Weight.Bold))
 
@@ -419,74 +498,10 @@ class SalesAnalyticsView(QWidget):
                 height: 10px;
                 margin-right: 4px;
             }}
-            QCalendarWidget QWidget#qt_calendar_navigationbar {{
-                background-color: {Colors.PRIMARY};
-                min-height: 40px;
-            }}
-            QCalendarWidget QToolButton {{
-                color: #FFFFFF;
-                font-size: 13px;
-                font-weight: bold;
-                background-color: transparent;
-                border: none;
-                margin: 2px;
-                padding: 4px 6px;
-            }}
-            QCalendarWidget QToolButton#qt_calendar_monthbutton,
-            QCalendarWidget QToolButton#qt_calendar_yearbutton {{
-                padding-right: 18px;
-            }}
-            QCalendarWidget QToolButton#qt_calendar_monthbutton::menu-indicator,
-            QCalendarWidget QToolButton#qt_calendar_yearbutton::menu-indicator {{
-                subcontrol-origin: padding;
-                subcontrol-position: center right;
-                right: 4px;
-                top: 0px;
-            }}
-            QCalendarWidget QToolButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-                border-radius: 4px;
-            }}
-            QCalendarWidget QMenu {{
-                background-color: #FFFFFF;
-                color: #000000;
-                font-size: 12px;
-                border: 1px solid #B0B0B0;
-            }}
-            QCalendarWidget QMenu::item {{
-                padding: 6px 20px;
-                color: #000000;
-            }}
-            QCalendarWidget QMenu::item:selected {{
-                background-color: #555555;
-                color: #FFFFFF;
-                font-weight: bold;
-            }}
-            QCalendarWidget QSpinBox {{
-                color: #FFFFFF;
-                background-color: transparent;
-                font-weight: bold;
-                font-size: 13px;
-                selection-background-color: {Colors.PRIMARY_HOVER};
-                selection-color: #FFFFFF;
-            }}
-            QCalendarWidget QAbstractItemView:enabled {{
-                color: #000000;
-                background-color: #FFFFFF;
-                selection-background-color: {Colors.PRIMARY};
-                selection-color: #FFFFFF;
-                font-size: 12px;
-            }}
-            QCalendarWidget QAbstractItemView::item:hover {{
-                background-color: #666666;
-                color: #FFFFFF;
-            }}
-            QCalendarWidget QWidget#qt_calendar_calendarview {{
-                background-color: #FFFFFF;
-            }}
+            {get_calendar_widget_style()}
         """
 
-        # 3. 필터 바 스택 (0: 매출 캘린더 필터 바 / 1: 상세 분석 필터 바)
+        # 2. 필터 바 스택 (0: 매출 캘린더 필터 바 / 1: 상세 분석 필터 바)
         self.filter_stack = QStackedWidget(self)
         self.filter_stack.setFixedHeight(46)
 
@@ -555,7 +570,7 @@ class SalesAnalyticsView(QWidget):
         self.cb_cal_year.setFixedHeight(28)
         self.cb_cal_year.setFont(QFont("Inter", 10, QFont.Weight.Bold))
         self.cb_cal_year.setStyleSheet(bordered_combo_style)
-        for y in range(curr_year - 5, curr_year + 6):
+        for y in range(2020, 2099):
             self.cb_cal_year.addItem(f"{y}년", y)
         y_idx = self.cb_cal_year.findData(curr_year)
         if y_idx >= 0:
@@ -647,8 +662,10 @@ class SalesAnalyticsView(QWidget):
         self.date_start.setCalendarPopup(True)
         self.date_start.setDate(QDate.currentDate().addDays(-30))
         self.date_start.setStyleSheet(bordered_date_style)
-        if self.date_start.calendarWidget():
-            self.date_start.calendarWidget().setNavigationBarVisible(True)
+        cal_start = self.date_start.calendarWidget()
+        if cal_start:
+            cal_start.setNavigationBarVisible(True)
+            cal_start.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
         self.date_start.dateChanged.connect(self.refresh_period_analysis)
 
         lbl_tilde = QLabel("~", date_box)
@@ -663,8 +680,10 @@ class SalesAnalyticsView(QWidget):
         self.date_end.setCalendarPopup(True)
         self.date_end.setDate(QDate.currentDate())
         self.date_end.setStyleSheet(bordered_date_style)
-        if self.date_end.calendarWidget():
-            self.date_end.calendarWidget().setNavigationBarVisible(True)
+        cal_end = self.date_end.calendarWidget()
+        if cal_end:
+            cal_end.setNavigationBarVisible(True)
+            cal_end.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
         self.date_end.dateChanged.connect(self.refresh_period_analysis)
 
         date_l.addWidget(lbl_date_title)
@@ -678,7 +697,7 @@ class SalesAnalyticsView(QWidget):
 
         main_layout.addWidget(self.filter_stack)
 
-        # 4. 메인 스택 뷰
+        # 3. 메인 스택 뷰
         self.stack = QStackedWidget(self)
 
         # =============================================================
@@ -960,7 +979,7 @@ class SalesAnalyticsView(QWidget):
         lbl_net = QLabel(f"실매출: {d_net_sales:,}원", cell)
         lbl_net.setFont(QFont("Inter", 8.5, QFont.Weight.Bold))
         lbl_net.setStyleSheet(
-            f"color: {"#DB0808" if d_net_sales > 0 else '#94A3B8'}; border: none; background: transparent;"
+            f"color: {'#DB0808' if d_net_sales > 0 else '#94A3B8'}; border: none; background: transparent;"
         )
         c_layout.addWidget(lbl_net)
 
@@ -1035,7 +1054,6 @@ class SalesAnalyticsView(QWidget):
         self.stack.setCurrentIndex(index)
         self.filter_stack.setCurrentIndex(index)
         if index == 0:
-            self.lbl_title.setText("매출 캘린더")
             self.btn_tab_calendar.setStyleSheet(
                 f"background-color: {Colors.PRIMARY}; color: #FFFFFF; border: none; border-radius: 6px; font-weight: bold;"
             )
@@ -1044,7 +1062,6 @@ class SalesAnalyticsView(QWidget):
             )
             self.refresh_calendar_analysis()
         else:
-            self.lbl_title.setText("상세 분석")
             self.btn_tab_detail.setStyleSheet(
                 f"background-color: {Colors.PRIMARY}; color: #FFFFFF; border: none; border-radius: 6px; font-weight: bold;"
             )

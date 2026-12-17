@@ -26,7 +26,7 @@ class SettingsConsentView(QWidget):
 
     def setup_ui(self):
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(40, 30, 40, 30)
+        main_layout.setContentsMargins(40, 26, 40, 30)
         main_layout.setSpacing(20)
 
         # 상단 헤더
@@ -34,12 +34,12 @@ class SettingsConsentView(QWidget):
         header_box.setSpacing(6)
 
         lbl_title = QLabel("개인정보 수집 및 마케팅 동의서 출력", self)
-        lbl_title.setFont(QFont("Inter", 22, QFont.Bold))
-        lbl_title.setStyleSheet("color: #000000;")
+        lbl_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
+        lbl_title.setStyleSheet("color: #000000; border: none;")
 
         lbl_sub = QLabel("등록된 고객의 개인정보 수집 및 마케팅 동의 내역을 확인하고 A4 규격 PDF 파일로 출력 및 저장합니다.", self)
         lbl_sub.setFont(QFont("Inter", 11))
-        lbl_sub.setStyleSheet("color: #666666;")
+        lbl_sub.setStyleSheet("color: #666666; border: none;")
 
         header_box.addWidget(lbl_title)
         header_box.addWidget(lbl_sub)
