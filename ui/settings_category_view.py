@@ -1,140 +1,18 @@
-import os
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QMenu, QDialog, QLineEdit, QSpinBox, QDoubleSpinBox,
     QScrollArea, QGridLayout, QApplication
 )
 from PySide6.QtCore import Qt, Signal, QMimeData, QPoint, QTimer
-from PySide6.QtGui import QFont, QColor, QWheelEvent, QDrag, QPixmap, QPainter, QPen, QPainterPath, QFontMetrics
+from PySide6.QtGui import QFont, QDrag, QPixmap, QPainter, QPainterPath, QFontMetrics
 from ui.theme import Colors, Styles
+from ui.common_widgets import CustomAlertDialog, HorizontalScrollArea
 from core.db_manager import DBManager
-
-
-def get_resource_arrow_path(direction: str = "down") -> str:
-    """프로젝트 루트의 resources 폴더에 깔끔한 화살표 PNG를 생성하고 절대 경로 반환"""
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    res_dir = os.path.join(project_root, "resources")
-    os.makedirs(res_dir, exist_ok=True)
-
-    file_path = os.path.join(res_dir, f"arrow_{direction}.png")
-    if not os.path.exists(file_path):
-        pixmap = QPixmap(24, 24)
-        pixmap.fill(Qt.transparent)
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor("#444444"), 2)
-        pen.setCapStyle(Qt.RoundCap)
-        pen.setJoinStyle(Qt.RoundJoin)
-        painter.setPen(pen)
-
-        if direction == "down":
-            painter.drawLine(5, 9, 12, 16)
-            painter.drawLine(12, 16, 19, 9)
-        elif direction == "up":
-            painter.drawLine(5, 15, 12, 8)
-            painter.drawLine(12, 8, 19, 15)
-
-        painter.end()
-        pixmap.save(file_path, "PNG")
-
-    return file_path.replace("\\", "/")
-
-
-def get_unified_spin_style(widget_type: str = "QSpinBox", height: int = 32) -> str:
-    """시술 시간 입력창과 동일한 커스텀 위/아래 화살표 스핀박스 스타일"""
-    arrow_up = get_resource_arrow_path("up")
-    arrow_down = get_resource_arrow_path("down")
-    btn_h = max(14, height // 2)
-    return f"""
-        {widget_type} {{
-            border: 1.5px solid #C0C0C0;
-            border-radius: 6px;
-            background-color: #FAFAFA;
-            color: #000000;
-            padding-left: 8px;
-            padding-right: 22px;
-        }}
-        {widget_type}:focus {{
-            border: 1.5px solid {Colors.PRIMARY};
-            background-color: #FFFFFF;
-        }}
-        {widget_type}::up-button {{
-            subcontrol-origin: border;
-            subcontrol-position: top right;
-            width: 20px;
-            height: {btn_h}px;
-            border: none;
-            background: transparent;
-        }}
-        {widget_type}::up-arrow {{
-            image: url("{arrow_up}");
-            width: 10px;
-            height: 10px;
-        }}
-        {widget_type}::down-button {{
-            subcontrol-origin: border;
-            subcontrol-position: bottom right;
-            width: 20px;
-            height: {btn_h}px;
-            border: none;
-            background: transparent;
-        }}
-        {widget_type}::down-arrow {{
-            image: url("{arrow_down}");
-            width: 10px;
-            height: 10px;
-        }}
-    """
 
 
 # -------------------------------------------------------------
 # 1. 마우스 스크롤 헬퍼 클래스 (커스텀 스크롤바 스타일 적용)
 # -------------------------------------------------------------
-class HorizontalScrollArea(QScrollArea):
-    """마우스 휠 조작 시 좌/우(가로)로 스크롤되는 커스텀 ScrollArea"""
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWidgetResizable(True)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.setStyleSheet("""
-            QScrollArea {
-                border: none;
-                background: transparent;
-            }
-            QScrollBar:horizontal {
-                height: 6px;
-                background: #E5E7EB;
-                border-radius: 3px;
-                margin: 0px;
-            }
-            QScrollBar::handle:horizontal {
-                background: #B0B0B0;
-                min-width: 24px;
-                border-radius: 3px;
-            }
-            QScrollBar::handle:horizontal:hover {
-                background: #0C604F;
-            }
-            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
-                width: 0px;
-                background: none;
-            }
-            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
-                background: none;
-            }
-        """)
-
-    def wheelEvent(self, event: QWheelEvent):
-        delta = event.angleDelta().y()
-        if delta != 0:
-            current_val = self.horizontalScrollBar().value()
-            self.horizontalScrollBar().setValue(current_val - delta)
-            event.accept()
-        else:
-            super().wheelEvent(event)
-
-
 class VerticalScrollArea(QScrollArea):
     """마우스 휠 조작 시 위/아래(세로)로 스크롤되는 커스텀 ScrollArea"""
     def __init__(self, parent=None):
@@ -142,101 +20,20 @@ class VerticalScrollArea(QScrollArea):
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        v_scroll_qss = """
-            QScrollBar:vertical {
-                width: 8px;
-                background: #EAEAEA;
-                border-radius: 4px;
-                margin: 2px 0px 2px 0px;
-            }
-            QScrollBar::handle:vertical {
-                background: #B0B0B0;
-                min-height: 25px;
-                border-radius: 4px;
-            }
-            QScrollBar::handle:vertical:hover {
-                background: #0C604F;
-            }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-                height: 0px;
-                background: none;
-            }
-            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-                background: none;
-            }
-        """
         self.setStyleSheet(f"""
             QScrollArea {{
                 border: none;
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
                 border-radius: 8px;
             }}
-            {v_scroll_qss}
+            {Styles.SCROLLBAR_BOTH_8PX}
         """)
-        self.verticalScrollBar().setStyleSheet(v_scroll_qss)
+        self.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_BOTH_8PX)
 
 
 # -------------------------------------------------------------
-# 2. 커스텀 모달 다이얼로그 (안내 / 입력 / 수정 팝업)
+# 2. 커스텀 모달 다이얼로그 (입력 / 수정 팝업)
 # -------------------------------------------------------------
-class CustomAlertDialog(QDialog):
-    """시스템 기본 QMessageBox를 대체하는 테마 커스텀 안내/알림 팝업"""
-
-    def __init__(self, title: str, message: str, parent=None):
-        super().__init__(parent)
-        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setMinimumWidth(460)
-
-        outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(5, 5, 5, 5)
-
-        container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1px solid #C0C0C0;
-            }
-        """)
-        c_layout = QVBoxLayout(container)
-        c_layout.setContentsMargins(35, 30, 35, 25)
-        c_layout.setSpacing(22)
-
-        formatted_msg = message.replace("\n", "<br>")
-        lbl_msg = QLabel(f"<div style='line-height: 150%; text-align: center;'>{formatted_msg}</div>", container)
-        lbl_msg.setFont(QFont("Inter", 13, QFont.Bold))
-        lbl_msg.setAlignment(Qt.AlignCenter)
-        lbl_msg.setStyleSheet("border: none; background: transparent; color: #000000;")
-
-        btn_layout = QHBoxLayout()
-        btn_layout.setAlignment(Qt.AlignCenter)
-
-        btn_confirm = QPushButton("확인", container)
-        btn_confirm.setFixedSize(130, 42)
-        btn_confirm.setCursor(Qt.PointingHandCursor)
-        btn_confirm.setFont(QFont("Inter", 12, QFont.Bold))
-        btn_confirm.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
-        btn_confirm.clicked.connect(self.accept)
-
-        btn_layout.addWidget(btn_confirm)
-
-        c_layout.addWidget(lbl_msg)
-        c_layout.addLayout(btn_layout)
-
-        outer_layout.addWidget(container)
-
-
 class CustomInputDialog(QDialog):
     """카테고리 입력용 맞춤형 모달 팝업 (최대 10자 제한)"""
     def __init__(self, title: str, label_text: str, default_text: str = "", parent=None):
@@ -249,20 +46,14 @@ class CustomInputDialog(QDialog):
         outer_layout.setContentsMargins(5, 5, 5, 5)
 
         container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1px solid #C0C0C0;
-            }
-        """)
+        container.setStyleSheet(Styles.MODAL_CONTAINER)
         c_layout = QVBoxLayout(container)
         c_layout.setContentsMargins(25, 25, 25, 20)
         c_layout.setSpacing(16)
 
         lbl_info = QLabel(label_text, container)
         lbl_info.setFont(QFont("Inter", 13, QFont.Bold))
-        lbl_info.setStyleSheet("color: #000000; border: none; background: transparent;")
+        lbl_info.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
         lbl_info.setAlignment(Qt.AlignCenter)
         c_layout.addWidget(lbl_info)
 
@@ -276,12 +67,12 @@ class CustomInputDialog(QDialog):
                 border-radius: 6px;
                 padding: 8px 12px;
                 font-size: 13px;
-                color: #000000;
-                background-color: #FAFAFA;
+                color: {Colors.TEXT_MAIN};
+                background-color: {Colors.INPUT_BG};
             }}
             QLineEdit:focus {{
                 border: 1.5px solid {Colors.PRIMARY};
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
             }}
         """)
         c_layout.addWidget(self.input_widget)
@@ -294,34 +85,14 @@ class CustomInputDialog(QDialog):
         self.btn_confirm.setFixedSize(130, 42)
         self.btn_confirm.setCursor(Qt.PointingHandCursor)
         self.btn_confirm.setFont(QFont("Inter", 12, QFont.Bold))
-        self.btn_confirm.setStyleSheet(f"""
-            QPushButton {{
-                background-color: #FFFFFF;
-                color: {Colors.PRIMARY};
-                border: 2px solid {Colors.PRIMARY};
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: #F2F9F7;
-            }}
-        """)
+        self.btn_confirm.setStyleSheet(Styles.outline_primary_btn(hover_bg="#F2F9F7"))
         self.btn_confirm.clicked.connect(self.accept)
 
         self.btn_cancel = QPushButton("취소", container)
         self.btn_cancel.setFixedSize(130, 42)
         self.btn_cancel.setCursor(Qt.PointingHandCursor)
         self.btn_cancel.setFont(QFont("Inter", 12, QFont.Bold))
-        self.btn_cancel.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        self.btn_cancel.setStyleSheet(Styles.primary_btn())
         self.btn_cancel.clicked.connect(self.reject)
 
         btn_layout.addWidget(self.btn_confirm)
@@ -356,39 +127,33 @@ class CustomServiceEditDialog(QDialog):
         outer_layout.setContentsMargins(5, 5, 5, 5)
 
         container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1px solid #C0C0C0;
-            }
-        """)
+        container.setStyleSheet(Styles.MODAL_CONTAINER)
         c_layout = QVBoxLayout(container)
         c_layout.setContentsMargins(28, 24, 28, 22)
         c_layout.setSpacing(12)
 
         lbl_info = QLabel(title_text, container)
         lbl_info.setFont(QFont("Inter", 13, QFont.Bold))
-        lbl_info.setStyleSheet("color: #000000; border: none; background: transparent;")
+        lbl_info.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
         lbl_info.setAlignment(Qt.AlignCenter)
         c_layout.addWidget(lbl_info)
 
-        field_label_style = "color: #333333; font-size: 11px; font-weight: bold; border: none; background: transparent;"
+        field_label_style = f"color: {Colors.TEXT_DARK}; font-size: 11px; font-weight: bold; border: none; background: transparent;"
         line_input_style = f"""
             QLineEdit {{
-                border: 1.5px solid #C0C0C0;
+                border: 1.5px solid {Colors.BORDER_INPUT};
                 border-radius: 6px;
                 padding: 6px 12px;
                 font-size: 13px;
-                color: #000000;
-                background-color: #FAFAFA;
+                color: {Colors.TEXT_MAIN};
+                background-color: {Colors.INPUT_BG};
             }}
             QLineEdit:focus {{
                 border: 1.5px solid {Colors.PRIMARY};
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
             }}
         """
-        spin_input_style = get_unified_spin_style("QSpinBox", height=38) + """
+        spin_input_style = Styles.spin_box("QSpinBox", height=38) + """
             QSpinBox {
                 font-size: 13px;
                 padding-left: 12px;
@@ -457,34 +222,14 @@ class CustomServiceEditDialog(QDialog):
         self.btn_confirm.setFixedSize(130, 42)
         self.btn_confirm.setCursor(Qt.PointingHandCursor)
         self.btn_confirm.setFont(QFont("Inter", 12, QFont.Bold))
-        self.btn_confirm.setStyleSheet(f"""
-            QPushButton {{
-                background-color: #FFFFFF;
-                color: {Colors.PRIMARY};
-                border: 2px solid {Colors.PRIMARY};
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: #F2F9F7;
-            }}
-        """)
+        self.btn_confirm.setStyleSheet(Styles.outline_primary_btn(hover_bg="#F2F9F7"))
         self.btn_confirm.clicked.connect(self.validate_and_accept)
 
         self.btn_cancel = QPushButton("취소", container)
         self.btn_cancel.setFixedSize(130, 42)
         self.btn_cancel.setCursor(Qt.PointingHandCursor)
         self.btn_cancel.setFont(QFont("Inter", 12, QFont.Bold))
-        self.btn_cancel.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        self.btn_cancel.setStyleSheet(Styles.primary_btn())
         self.btn_cancel.clicked.connect(self.reject)
 
         btn_layout.addWidget(self.btn_confirm)
@@ -550,15 +295,15 @@ class BaseCard(QFrame):
     def create_drag_pixmap(self) -> QPixmap:
         """High DPI 배율 보정 및 선명한 고화질 드래그 픽스맵 생성"""
         class_name = self.metaObject().className()
-        
+
         self.setStyleSheet(f"""
             {class_name} {{
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
                 border: 2px solid {Colors.PRIMARY};
                 border-radius: 8px;
             }}
             QLabel {{
-                color: #000000;
+                color: {Colors.TEXT_MAIN};
                 background: transparent;
                 border: none;
             }}
@@ -585,7 +330,7 @@ class BaseCard(QFrame):
         h = self.height()
         path = QPainterPath()
         path.addRoundedRect(0, 0, w, h, 8, 8)
-        
+
         painter.setClipPath(path)
         painter.drawPixmap(0, 0, raw_pixmap)
         painter.end()
@@ -1073,7 +818,7 @@ class SettingsCategoryView(QWidget):
     def __init__(self):
         super().__init__()
         self.db_manager = DBManager()
-        
+
         self.categories_data, self.services_map = self.db_manager.fetch_active_categories_and_services()
         self.current_category = self.categories_data[0]["name"] if self.categories_data else None
         self.original_state = self._get_current_state_snapshot()
@@ -1162,14 +907,14 @@ class SettingsCategoryView(QWidget):
 
         lbl_page_title = QLabel("시술 카테고리 및 포인트 관리", self)
         lbl_page_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
-        lbl_page_title.setStyleSheet("color: #000000; border: none;")
+        lbl_page_title.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none;")
 
         lbl_page_sub = QLabel(
             "시술 카테고리와 항목을 추가·수정·순서 변경하고, 일반 시술 결제 시 기본 적립되는 포인트 비율을 설정합니다.",
             self
         )
         lbl_page_sub.setFont(QFont("Inter", 11))
-        lbl_page_sub.setStyleSheet("color: #666666; border: none;")
+        lbl_page_sub.setStyleSheet(f"color: {Colors.TEXT_SUB}; border: none;")
 
         header_box.addWidget(lbl_page_title)
         header_box.addWidget(lbl_page_sub)
@@ -1179,7 +924,7 @@ class SettingsCategoryView(QWidget):
         rate_bar = QFrame(self)
         rate_bar.setStyleSheet(f"""
             QFrame {{
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
                 border: 1.5px solid {Colors.PRIMARY};
                 border-radius: 8px;
             }}
@@ -1197,7 +942,7 @@ class SettingsCategoryView(QWidget):
 
         lbl_rate_title = QLabel("포인트 적립률 :", rate_bar)
         lbl_rate_title.setFont(QFont("Inter", 11, QFont.Bold))
-        lbl_rate_title.setStyleSheet("color: #000000; border: none; background: transparent;")
+        lbl_rate_title.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
         rate_layout.addWidget(lbl_rate_title)
 
         self.spn_point_rate = QDoubleSpinBox(rate_bar)
@@ -1208,24 +953,14 @@ class SettingsCategoryView(QWidget):
         self.spn_point_rate.setFixedSize(102, 32)
         self.spn_point_rate.setAlignment(Qt.AlignCenter)
         self.spn_point_rate.setFont(QFont("Inter", 11, QFont.Bold))
-        self.spn_point_rate.setStyleSheet(get_unified_spin_style("QDoubleSpinBox", height=32))
+        self.spn_point_rate.setStyleSheet(Styles.spin_box("QDoubleSpinBox", height=32))
         rate_layout.addWidget(self.spn_point_rate)
 
         self.btn_save_rate = QPushButton("적립률 저장", rate_bar)
         self.btn_save_rate.setFixedSize(96, 32)
         self.btn_save_rate.setCursor(Qt.PointingHandCursor)
         self.btn_save_rate.setFont(QFont("Inter", 10, QFont.Bold))
-        self.btn_save_rate.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 6px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        self.btn_save_rate.setStyleSheet(Styles.primary_btn(radius=6))
         self.btn_save_rate.clicked.connect(self.on_save_point_rate)
         rate_layout.addWidget(self.btn_save_rate)
 
@@ -1255,7 +990,7 @@ class SettingsCategoryView(QWidget):
 
         lbl_g1 = QLabel("1. 메뉴 우클릭시 수정 및 삭제가 가능합니다.", guide1_box)
         lbl_g1.setFont(QFont("Inter", 10, QFont.Bold))
-        lbl_g1.setStyleSheet("border: none; color: #000000; background: transparent;")
+        lbl_g1.setStyleSheet(f"border: none; color: {Colors.TEXT_MAIN}; background: transparent;")
         lbl_g1.setAlignment(Qt.AlignCenter)
         g1_layout.addWidget(lbl_g1)
 
@@ -1269,7 +1004,7 @@ class SettingsCategoryView(QWidget):
 
         lbl_g2 = QLabel("2. 메뉴를 드래그해서 순서를 바꿀 수 있습니다.", guide2_box)
         lbl_g2.setFont(QFont("Inter", 10, QFont.Bold))
-        lbl_g2.setStyleSheet("border: none; color: #000000; background: transparent;")
+        lbl_g2.setStyleSheet(f"border: none; color: {Colors.TEXT_MAIN}; background: transparent;")
         lbl_g2.setAlignment(Qt.AlignCenter)
         g2_layout.addWidget(lbl_g2)
 
@@ -1283,7 +1018,7 @@ class SettingsCategoryView(QWidget):
 
         lbl_g3 = QLabel("3. 변경사항 모두 저장 버튼을 클릭해야 최종 저장됩니다.", guide3_box)
         lbl_g3.setFont(QFont("Inter", 10, QFont.Bold))
-        lbl_g3.setStyleSheet("border: none; color: #000000; background: transparent;")
+        lbl_g3.setStyleSheet(f"border: none; color: {Colors.TEXT_MAIN}; background: transparent;")
         lbl_g3.setAlignment(Qt.AlignCenter)
         g3_layout.addWidget(lbl_g3)
 
@@ -1308,7 +1043,7 @@ class SettingsCategoryView(QWidget):
         lbl_cat_header.setAlignment(Qt.AlignCenter)
         cat_layout.addWidget(lbl_cat_header)
 
-        self.cat_scroll_area = HorizontalScrollArea(cat_section)
+        self.cat_scroll_area = HorizontalScrollArea(cat_section, apply_default_style=True)
         self.cat_scroll_area.setFixedHeight(95)
 
         cat_container = DropAreaWidget("category")
@@ -1347,7 +1082,7 @@ class SettingsCategoryView(QWidget):
         svc_outer_layout.setSpacing(10)
 
         # 3.1 카테고리 탭 뱃지 영역
-        self.badge_scroll_area = HorizontalScrollArea(svc_outer_container)
+        self.badge_scroll_area = HorizontalScrollArea(svc_outer_container, apply_default_style=True)
         self.badge_scroll_area.setFixedHeight(58)
 
         badge_container = DropAreaWidget("category")
@@ -1364,9 +1099,9 @@ class SettingsCategoryView(QWidget):
 
         # 3.2 흰색 시술 카드 영역
         self.svc_scroll_area = VerticalScrollArea(svc_outer_container)
-        
+
         self.svc_inner_panel = DropAreaWidget("service")
-        self.svc_inner_panel.setStyleSheet("background-color: #FFFFFF; border-radius: 8px;")
+        self.svc_inner_panel.setStyleSheet(f"background-color: {Colors.WHITE}; border-radius: 8px;")
         self.svc_inner_panel.item_dropped.connect(self.on_item_reordered)
 
         self.svc_cards_layout = QGridLayout(self.svc_inner_panel)
@@ -1403,7 +1138,7 @@ class SettingsCategoryView(QWidget):
         self.lbl_btn_save_all_text.setFont(QFont("Inter", 13, QFont.Bold))
         self.lbl_btn_save_all_text.setAlignment(Qt.AlignCenter)
         self.lbl_btn_save_all_text.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        self.lbl_btn_save_all_text.setStyleSheet("color: #FFFFFF; background: transparent; border: none;")
+        self.lbl_btn_save_all_text.setStyleSheet(f"color: {Colors.WHITE}; background: transparent; border: none;")
         btn_save_all_layout.addWidget(self.lbl_btn_save_all_text)
 
         self.btn_save_all.clicked.connect(self.on_save_all)
@@ -1418,7 +1153,7 @@ class SettingsCategoryView(QWidget):
         """변경 사항 존재 여부에 따라 저장 버튼 텍스트에 빨간색 * 표시"""
         if is_dirty:
             self.lbl_btn_save_all_text.setText(
-                "변경 사항 모두 저장 <span style='color:#FF4D4F; font-weight:bold;'>*</span>"
+                f"변경 사항 모두 저장 <span style='color:{Colors.DIRTY_STAR}; font-weight:bold;'>*</span>"
             )
         else:
             self.lbl_btn_save_all_text.setText("변경 사항 모두 저장")
@@ -1511,7 +1246,7 @@ class SettingsCategoryView(QWidget):
             card.selected.connect(self.on_select_category)
             card.updated.connect(lambda c=cat_info, cd=card: self.sync_cat_data(c, cd))
             card.deleted_toggled.connect(lambda c=cat_info, cd=card: self.sync_cat_data(c, cd))
-            
+
             self.cat_cards_layout.addWidget(card)
             self.category_widgets.append(card)
 
@@ -1537,18 +1272,18 @@ class SettingsCategoryView(QWidget):
         cat_info["name"] = new_name
         cat_info["edited"] = card_widget.is_edited
         cat_info["deleted"] = card_widget.is_deleted
-        
+
         valid_names = [c["name"] for c in self.categories_data]
         if self.current_category not in valid_names:
             self.current_category = valid_names[0] if valid_names else None
-            
+
         self.render_categories()
         self.render_services()
         self.check_changes_modified()
 
     def get_calculated_columns(self) -> int:
         viewport_w = self.svc_scroll_area.viewport().width()
-        
+
         if viewport_w < 300:
             return 5
 
@@ -1586,14 +1321,14 @@ class SettingsCategoryView(QWidget):
             col = grid_pos % cols
 
             card = ServiceCard(
-                service_name=svc_data["name"], 
-                price=svc_data["price"], 
+                service_name=svc_data["name"],
+                price=svc_data["price"],
                 index=idx,
                 is_prepaid=is_prepaid,
                 duration_minutes=svc_data.get("duration_minutes", 30),
                 prepaid_charge_amount=svc_data.get("prepaid_charge_amount", svc_data["price"]),
-                is_edited=svc_data.get("edited", False), 
-                is_deleted=svc_data.get("deleted", False), 
+                is_edited=svc_data.get("edited", False),
+                is_deleted=svc_data.get("deleted", False),
                 parent=self
             )
             card.updated.connect(lambda s=svc_data, cd=card: self.sync_svc_data(s, cd))
@@ -1662,7 +1397,7 @@ class SettingsCategoryView(QWidget):
             }
             if self.current_category not in self.services_map:
                 self.services_map[self.current_category] = []
-            
+
             self.services_map[self.current_category].append(new_service)
             self.render_services()
             self.check_changes_modified()

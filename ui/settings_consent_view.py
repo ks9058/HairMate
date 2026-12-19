@@ -1,15 +1,14 @@
-import os
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, 
-    QPushButton, QTableWidget, QTableWidgetItem, QHeaderView, 
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
+    QPushButton, QTableWidget, QTableWidgetItem, QHeaderView,
     QFrame, QAbstractItemView, QFileDialog
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QTextDocument, QPageSize
 from PySide6.QtPrintSupport import QPrinter
-from ui.theme import Colors, get_icon
+from ui.theme import Colors, Styles, get_icon
+from ui.common_widgets import CustomAlertDialog, RoundedHeader
 from core.db_manager import DBManager
-from ui.customer_view import CustomAlertDialog, RoundedHeader, SCROLLBAR_STYLE
 
 
 class SettingsConsentView(QWidget):
@@ -35,11 +34,11 @@ class SettingsConsentView(QWidget):
 
         lbl_title = QLabel("개인정보 수집 및 마케팅 동의서 출력", self)
         lbl_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
-        lbl_title.setStyleSheet("color: #000000; border: none;")
+        lbl_title.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none;")
 
         lbl_sub = QLabel("등록된 고객의 개인정보 수집 및 마케팅 동의 내역을 확인하고 A4 규격 PDF 파일로 출력 및 저장합니다.", self)
         lbl_sub.setFont(QFont("Inter", 11))
-        lbl_sub.setStyleSheet("color: #666666; border: none;")
+        lbl_sub.setStyleSheet(f"color: {Colors.TEXT_SUB}; border: none;")
 
         header_box.addWidget(lbl_title)
         header_box.addWidget(lbl_sub)
@@ -48,7 +47,7 @@ class SettingsConsentView(QWidget):
         # 상단 검색바
         search_box = QFrame(self)
         search_box.setFixedHeight(42)
-        search_box.setStyleSheet("background-color: #FFFFFF; border: 1px solid #D0D0D0; border-radius: 8px;")
+        search_box.setStyleSheet(f"background-color: {Colors.WHITE}; border: 1px solid {Colors.BORDER_CARD}; border-radius: 8px;")
         search_layout = QHBoxLayout(search_box)
         search_layout.setContentsMargins(12, 0, 12, 0)
         search_layout.setSpacing(10)
@@ -60,7 +59,7 @@ class SettingsConsentView(QWidget):
         self.txt_search = QLineEdit(search_box)
         self.txt_search.setPlaceholderText("고객 이름 또는 전화번호 검색")
         self.txt_search.setFont(QFont("Inter", 11))
-        self.txt_search.setStyleSheet("border: none; background: transparent; color: #000000;")
+        self.txt_search.setStyleSheet(f"border: none; background: transparent; color: {Colors.TEXT_MAIN};")
         self.txt_search.textChanged.connect(self.filter_customer_list)
 
         search_layout.addWidget(lbl_search_icon)
@@ -69,28 +68,28 @@ class SettingsConsentView(QWidget):
 
         # 테이블 영역
         table_container = QFrame(self)
-        table_container.setStyleSheet("background-color: #FFFFFF; border-radius: 10px;")
+        table_container.setStyleSheet(f"background-color: {Colors.WHITE}; border-radius: 10px;")
         table_container.setAttribute(Qt.WA_StyledBackground, True)
 
         t_layout = QVBoxLayout(table_container)
         t_layout.setContentsMargins(0, 0, 0, 0)
 
         self.table = QTableWidget(table_container)
-        
+
         custom_header = RoundedHeader(Qt.Horizontal, self.table)
         custom_header.setFixedHeight(42)
         self.table.setHorizontalHeader(custom_header)
 
         self.table.setColumnCount(6)
         self.table.setHorizontalHeaderLabels(["고객번호", "고객이름", "전화번호", "필수동의", "마케팅동의", "등록일시"])
-        
+
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Fixed)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Fixed)
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Fixed)
         self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.Fixed)
         self.table.horizontalHeader().setSectionResizeMode(5, QHeaderView.Fixed)
-        
+
         self.table.setColumnWidth(0, 70)
         self.table.setColumnWidth(2, 130)
         self.table.setColumnWidth(3, 90)
@@ -108,24 +107,24 @@ class SettingsConsentView(QWidget):
 
         self.table.setStyleSheet(f"""
             QTableWidget {{
-                background-color: #FFFFFF;
-                border: 1px solid #D0D0D0;
+                background-color: {Colors.WHITE};
+                border: 1px solid {Colors.BORDER_CARD};
                 border-radius: 10px;
                 outline: none;
             }}
             QTableWidget::item {{
-                color: #333333;
+                color: {Colors.TEXT_DARK};
                 font-size: 13px;
                 border-bottom: 1px solid #F0F0F0;
                 padding: 6px;
             }}
             QTableWidget::item:selected {{
-                background-color: #E8F5E9;
+                background-color: {Colors.SELECTED_BG};
                 color: {Colors.PRIMARY};
                 font-weight: bold;
             }}
         """)
-        self.table.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
+        self.table.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_VERTICAL)
 
         self.table.itemSelectionChanged.connect(self.on_selection_changed)
         t_layout.addWidget(self.table)
@@ -140,13 +139,13 @@ class SettingsConsentView(QWidget):
         self.btn_export_pdf.setFont(QFont("Inter", 12, QFont.Bold))
         self.btn_export_pdf.setCursor(Qt.PointingHandCursor)
         self.btn_export_pdf.setEnabled(False)
-        self.btn_export_pdf.setStyleSheet("""
-            QPushButton {
-                background-color: #888888;
-                color: #FFFFFF;
+        self.btn_export_pdf.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.DISABLED_BG};
+                color: {Colors.WHITE};
                 border: none;
                 border-radius: 8px;
-            }
+            }}
         """)
         self.btn_export_pdf.clicked.connect(self.export_consent_pdf)
         btn_layout.addWidget(self.btn_export_pdf)
@@ -216,25 +215,15 @@ class SettingsConsentView(QWidget):
     def update_button_state(self, enabled: bool):
         self.btn_export_pdf.setEnabled(enabled)
         if enabled:
+            self.btn_export_pdf.setStyleSheet(Styles.primary_btn(radius=8))
+        else:
             self.btn_export_pdf.setStyleSheet(f"""
                 QPushButton {{
-                    background-color: {Colors.PRIMARY};
-                    color: #FFFFFF;
+                    background-color: {Colors.DISABLED_BG};
+                    color: {Colors.WHITE};
                     border: none;
                     border-radius: 8px;
                 }}
-                QPushButton:hover {{
-                    background-color: {Colors.PRIMARY_HOVER};
-                }}
-            """)
-        else:
-            self.btn_export_pdf.setStyleSheet("""
-                QPushButton {
-                    background-color: #888888;
-                    color: #FFFFFF;
-                    border: none;
-                    border-radius: 8px;
-                }
             """)
 
     def export_consent_pdf(self):
@@ -253,7 +242,7 @@ class SettingsConsentView(QWidget):
             shop_row_html = f"""
                 <tr>
                     <th width="18%">수집·이용 매장</th>
-                    <td colspan="3" style="font-weight: bold; color: #00594C;">{shop_name}</td>
+                    <td colspan="3" style="font-weight: bold; color: {Colors.PRIMARY_DARK_TEXT};">{shop_name}</td>
                 </tr>
             """
             brand_footer_html = f"""
@@ -310,10 +299,10 @@ class SettingsConsentView(QWidget):
                         text-align: center;
                         font-size: 22pt;
                         font-weight: bold;
-                        color: #00594C;
+                        color: {Colors.PRIMARY_DARK_TEXT};
                         letter-spacing: 2pt;
                         padding-bottom: 8pt;
-                        border-bottom: 2pt solid #00594C;
+                        border-bottom: 2pt solid {Colors.PRIMARY_DARK_TEXT};
                         margin-bottom: 20pt;
                     }}
                     .info-table {{
@@ -323,7 +312,7 @@ class SettingsConsentView(QWidget):
                     }}
                     .info-table th {{
                         background-color: #EBF3F1;
-                        color: #00594C;
+                        color: {Colors.PRIMARY_DARK_TEXT};
                         font-size: 10pt;
                         font-weight: bold;
                         text-align: center;
@@ -338,14 +327,14 @@ class SettingsConsentView(QWidget):
                     .section-header {{
                         font-size: 11pt;
                         font-weight: bold;
-                        color: #00594C;
+                        color: {Colors.PRIMARY_DARK_TEXT};
                         margin-top: 12pt;
                         margin-bottom: 4pt;
                     }}
                     .section-body {{
                         font-size: 9.5pt;
                         line-height: 145%;
-                        color: #333333;
+                        color: {Colors.TEXT_DARK};
                         padding-left: 8pt;
                         margin-bottom: 6pt;
                     }}
@@ -364,14 +353,14 @@ class SettingsConsentView(QWidget):
                         padding: 10pt 8pt;
                     }}
                     .sub-box {{
-                        background-color: #FFFFFF;
+                        background-color: {Colors.WHITE};
                         text-align: center;
                         padding: 10pt;
                     }}
                     .sub-box-title {{
                         font-size: 9.5pt;
                         font-weight: bold;
-                        color: #00594C;
+                        color: {Colors.PRIMARY_DARK_TEXT};
                         margin-bottom: 4pt;
                     }}
                     .sub-box-val {{
@@ -391,7 +380,7 @@ class SettingsConsentView(QWidget):
                         margin-top: 25pt;
                         font-size: 14pt;
                         font-weight: bold;
-                        color: #00594C;
+                        color: {Colors.PRIMARY_DARK_TEXT};
                     }}
                 </style>
             </head>
@@ -428,13 +417,13 @@ class SettingsConsentView(QWidget):
                 <div class="section-header">3. 개인정보 보유 및 이용 기간 (필수)</div>
                 <div class="section-body">
                     회원 등록일로부터 회원 탈퇴 요청 또는 고객 정보 삭제 처리 시까지 보유 및 이용합니다.<br>
-                    <span style="color: #666666;">(단, 관계 법령에 따라 보관이 필요한 경우 해당 법정 기간 동안 안전하게 보관됩니다.)</span>
+                    <span style="color: {Colors.TEXT_SUB};">(단, 관계 법령에 따라 보관이 필요한 경우 해당 법정 기간 동안 안전하게 보관됩니다.)</span>
                 </div>
 
                 <div class="section-header">4. 마케팅 활용 및 광고성 정보 수신 동의 (선택)</div>
                 <div class="section-body">
                     신규 시술 안내, 할인 쿠폰 발송, 맞춤형 이벤트 홍보 등 마케팅 목적의 SMS/LMS 안내 문자 발송에 동의합니다.<br>
-                    <span style="color: #666666;">※ 선택 항목에 동의하지 않으셔도 일반 회원 서비스 및 포인트 적립 이용에는 아무런 제한이 없습니다.</span>
+                    <span style="color: {Colors.TEXT_SUB};">※ 선택 항목에 동의하지 않으셔도 일반 회원 서비스 및 포인트 적립 이용에는 아무런 제한이 없습니다.</span>
                 </div>
 
                 <div class="section-header">5. 클라우드 백업 및 보안 관리</div>
@@ -443,18 +432,18 @@ class SettingsConsentView(QWidget):
                 </div>
 
                 <!-- 하단 동의 선언 및 전자 동의 확약 박스 -->
-                <table class="declaration-table" border="1" cellspacing="0" cellpadding="0" bordercolor="#00594C">
+                <table class="declaration-table" border="1" cellspacing="0" cellpadding="0" bordercolor="{Colors.PRIMARY_DARK_TEXT}">
                     <tr>
                         <td colspan="2" class="declaration-header">
                             본인은 위 개인정보 수집·이용 및 마케팅 활용 안내 사항을 확인하였습니다.
                         </td>
                     </tr>
                     <tr>
-                        <td width="50%" class="sub-box" style="border-right: 1px solid #00594C; border-bottom: 1px solid #00594C;">
+                        <td width="50%" class="sub-box" style="border-right: 1px solid {Colors.PRIMARY_DARK_TEXT}; border-bottom: 1px solid {Colors.PRIMARY_DARK_TEXT};">
                             <div class="sub-box-title">[필수] 개인정보 수집·이용</div>
                             <div class="sub-box-val">{c_status}</div>
                         </td>
-                        <td width="50%" class="sub-box" style="border-bottom: 1px solid #00594C;">
+                        <td width="50%" class="sub-box" style="border-bottom: 1px solid {Colors.PRIMARY_DARK_TEXT};">
                             <div class="sub-box-title">[선택] 마케팅 정보 수신</div>
                             <div class="sub-box-val">{m_status}</div>
                         </td>

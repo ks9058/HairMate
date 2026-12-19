@@ -1,200 +1,15 @@
 from PySide6.QtWidgets import (
-    QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineEdit, 
-    QPushButton, QTableWidget, QTableWidgetItem, QHeaderView, 
+    QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineEdit,
+    QPushButton, QTableWidget, QTableWidgetItem, QHeaderView,
     QFrame, QAbstractItemView, QDialog
 )
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QColor, QPainter, QPainterPath, QTextDocument
+from PySide6.QtGui import QFont
 from ui.theme import Colors, Styles, get_icon
+from ui.common_widgets import (
+    CustomAlertDialog, CustomConfirmDialog, RoundedHeader, format_korean_phone
+)
 from core.db_manager import DBManager
-
-
-class CustomAlertDialog(QDialog):
-    """시스템 기본 QMessageBox를 대체하는 모던 커스텀 안내/알림 팝업"""
-
-    def __init__(self, title: str, message: str, parent=None):
-        super().__init__(parent)
-        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setMinimumWidth(460)
-
-        outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(5, 5, 5, 5)
-
-        container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1px solid #C0C0C0;
-            }
-        """)
-        c_layout = QVBoxLayout(container)
-        c_layout.setContentsMargins(35, 30, 35, 25)
-        c_layout.setSpacing(22)
-
-        formatted_msg = message.replace("\n", "<br>")
-        lbl_msg = QLabel(f"<div style='line-height: 150%; text-align: center;'>{formatted_msg}</div>", container)
-        lbl_msg.setFont(QFont("Inter", 13, QFont.Bold))
-        lbl_msg.setAlignment(Qt.AlignCenter)
-        lbl_msg.setStyleSheet("border: none; background: transparent; color: #000000;")
-
-        btn_layout = QHBoxLayout()
-        btn_layout.setAlignment(Qt.AlignCenter)
-
-        btn_confirm = QPushButton("확인", container)
-        btn_confirm.setFixedSize(130, 42)
-        btn_confirm.setCursor(Qt.PointingHandCursor)
-        btn_confirm.setFont(QFont("Inter", 12, QFont.Bold))
-        btn_confirm.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
-        btn_confirm.clicked.connect(self.accept)
-
-        btn_layout.addWidget(btn_confirm)
-
-        c_layout.addWidget(lbl_msg)
-        c_layout.addLayout(btn_layout)
-
-        outer_layout.addWidget(container)
-
-
-class RoundedHeader(QHeaderView):
-    """상단 양쪽 모서리 라운드 적용 및 세로 구분선 제거 커스텀 헤더 뷰"""
-
-    def __init__(self, orientation, parent=None):
-        super().__init__(orientation, parent)
-        self.setDefaultAlignment(Qt.AlignCenter)
-
-    def paintSection(self, painter, rect, logicalIndex):
-        painter.save()
-
-        r = 8.0
-        x, y, w, h = float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height())
-        count = self.count()
-
-        path = QPainterPath()
-        if count == 1:
-            path.moveTo(x + r, y)
-            path.lineTo(x + w - r, y)
-            path.quadTo(x + w, y, x + w, y + r)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.lineTo(x, y + r)
-            path.quadTo(x, y, x + r, y)
-        elif logicalIndex == 0:
-            path.moveTo(x + r, y)
-            path.lineTo(x + w, y)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.lineTo(x, y + r)
-            path.quadTo(x, y, x + r, y)
-        elif logicalIndex == count - 1:
-            path.moveTo(x, y)
-            path.lineTo(x + w - r, y)
-            path.quadTo(x + w, y, x + w, y + r)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.closeSubpath()
-        else:
-            path.addRect(rect)
-
-        painter.fillPath(path, QColor(Colors.PRIMARY))
-
-        text = self.model().headerData(logicalIndex, self.orientation(), Qt.DisplayRole)
-        if text:
-            doc = QTextDocument()
-            doc.setHtml(f"<div style='color: #FFFFFF; font-weight: bold; font-size: 13px; text-align: center;'>{text}</div>")
-            doc.setTextWidth(rect.width())
-
-            y_offset = (rect.height() - doc.size().height()) / 2
-            painter.translate(rect.x(), rect.y() + y_offset)
-            doc.drawContents(painter)
-
-        painter.restore()
-
-
-class ConfirmDeleteDialog(QDialog):
-    """프레임리스 테마 적용 커스텀 삭제 확인 팝업"""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(480, 200)
-
-        outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(5, 5, 5, 5)
-
-        container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1px solid #C0C0C0;
-            }
-        """)
-        c_layout = QVBoxLayout(container)
-        c_layout.setContentsMargins(30, 30, 30, 25)
-        c_layout.setSpacing(24)
-
-        lbl_msg = QLabel("해당 직원을 정말로 <span style='color:#E53E3E; font-weight:bold;'>삭제</span> 하시겠습니까?", container)
-        lbl_msg.setFont(QFont("Inter", 14, QFont.Bold))
-        lbl_msg.setAlignment(Qt.AlignCenter)
-        lbl_msg.setStyleSheet("color: #000000; background: transparent; border: none;")
-        c_layout.addWidget(lbl_msg)
-
-        btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(14)
-        btn_layout.setAlignment(Qt.AlignCenter)
-
-        btn_confirm = QPushButton("확인", container)
-        btn_confirm.setFixedSize(130, 42)
-        btn_confirm.setCursor(Qt.PointingHandCursor)
-        btn_confirm.setFont(QFont("Inter", 12, QFont.Bold))
-        btn_confirm.setStyleSheet(f"""
-            QPushButton {{
-                background-color: #FFFFFF;
-                color: {Colors.PRIMARY};
-                border: 2px solid {Colors.PRIMARY};
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: #F0FDF4;
-            }}
-        """)
-        btn_confirm.clicked.connect(self.accept)
-
-        btn_cancel = QPushButton("취소", container)
-        btn_cancel.setFixedSize(130, 42)
-        btn_cancel.setCursor(Qt.PointingHandCursor)
-        btn_cancel.setFont(QFont("Inter", 12, QFont.Bold))
-        btn_cancel.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
-        btn_cancel.clicked.connect(self.reject)
-
-        btn_layout.addWidget(btn_confirm)
-        btn_layout.addWidget(btn_cancel)
-
-        c_layout.addLayout(btn_layout)
-        outer_layout.addWidget(container)
 
 
 class SettingsDesignerView(QWidget):
@@ -221,14 +36,14 @@ class SettingsDesignerView(QWidget):
 
         lbl_page_title = QLabel("디자이너 및 직원 관리", self)
         lbl_page_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
-        lbl_page_title.setStyleSheet("color: #000000; border: none;")
+        lbl_page_title.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none;")
 
         lbl_page_sub = QLabel(
             "매장 디자이너 및 직원을 신규 등록하거나 기존 직원의 이름·연락처·직급 정보를 수정·삭제할 수 있습니다.",
             self
         )
         lbl_page_sub.setFont(QFont("Inter", 11))
-        lbl_page_sub.setStyleSheet("color: #666666; border: none;")
+        lbl_page_sub.setStyleSheet(f"color: {Colors.TEXT_SUB}; border: none;")
 
         header_box.addWidget(lbl_page_title)
         header_box.addWidget(lbl_page_sub)
@@ -243,12 +58,7 @@ class SettingsDesignerView(QWidget):
         # 1. 좌측 디자이너 목록 & 검색 패널
         # -------------------------------------------------------------
         left_outer = QFrame(self)
-        left_outer.setStyleSheet("""
-            QFrame {
-                background-color: #DCDCDC;
-                border-radius: 10px;
-            }
-        """)
+        left_outer.setStyleSheet(Styles.PANEL_OUTER)
         left_outer.setAttribute(Qt.WA_StyledBackground, True)
 
         left_layout = QVBoxLayout(left_outer)
@@ -258,12 +68,7 @@ class SettingsDesignerView(QWidget):
         # 1.1 검색바
         search_box = QFrame(left_outer)
         search_box.setFixedHeight(42)
-        search_box.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 6px;
-            }
-        """)
+        search_box.setStyleSheet(Styles.PANEL_INNER)
         search_box.setAttribute(Qt.WA_StyledBackground, True)
 
         search_layout = QHBoxLayout(search_box)
@@ -277,12 +82,12 @@ class SettingsDesignerView(QWidget):
         self.txt_search = QLineEdit(search_box)
         self.txt_search.setPlaceholderText("이름 또는 전화번호")
         self.txt_search.setFont(QFont("Inter", 12))
-        self.txt_search.setStyleSheet("""
-            QLineEdit {
+        self.txt_search.setStyleSheet(f"""
+            QLineEdit {{
                 border: none;
                 background-color: transparent;
-                color: #000000;
-            }
+                color: {Colors.TEXT_MAIN};
+            }}
         """)
         self.txt_search.textChanged.connect(self.filter_designer_list)
 
@@ -293,19 +98,14 @@ class SettingsDesignerView(QWidget):
 
         # 1.2 테이블 위젯
         table_container = QFrame(left_outer)
-        table_container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 6px;
-            }
-        """)
+        table_container.setStyleSheet(Styles.PANEL_INNER)
         table_container.setAttribute(Qt.WA_StyledBackground, True)
 
         table_layout = QVBoxLayout(table_container)
         table_layout.setContentsMargins(0, 0, 0, 0)
 
         self.table = QTableWidget(table_container)
-        
+
         custom_header = RoundedHeader(Qt.Horizontal, self.table)
         custom_header.setFixedHeight(40)
         self.table.setHorizontalHeader(custom_header)
@@ -324,30 +124,30 @@ class SettingsDesignerView(QWidget):
         self.table.setStyleSheet(f"""
             QTableWidget {{
                 border: none;
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
                 border-radius: 6px;
                 font-size: 13px;
-                color: #000000;
+                color: {Colors.TEXT_MAIN};
                 outline: none;
             }}
             QTableWidget::item {{
-                border-bottom: 1px solid #E0E0E0;
+                border-bottom: 1px solid {Colors.BORDER_LIGHT};
                 border-left: none;
                 border-right: none;
                 padding: 8px;
                 outline: none;
             }}
             QTableWidget::item:focus {{
-                border-bottom: 1px solid #E0E0E0;
+                border-bottom: 1px solid {Colors.BORDER_LIGHT};
                 outline: none;
             }}
             QTableWidget::item:selected {{
-                background-color: #E8F5E9;
-                color: #000000;
+                background-color: {Colors.SELECTED_BG};
+                color: {Colors.TEXT_MAIN};
                 font-weight: bold;
                 outline: none;
             }}
-            
+
             QScrollBar:vertical {{
                 border: none;
                 background: #F2F2F2;
@@ -356,7 +156,7 @@ class SettingsDesignerView(QWidget):
                 border-radius: 4px;
             }}
             QScrollBar::handle:vertical {{
-                background: #C0C0C0;
+                background: {Colors.BORDER_INPUT};
                 min-height: 25px;
                 border-radius: 4px;
             }}
@@ -396,18 +196,13 @@ class SettingsDesignerView(QWidget):
         # 메인 타이틀
         self.lbl_form_title = QLabel("신규 직원 등록", right_container)
         self.lbl_form_title.setFont(QFont("Inter", 20, QFont.Bold))
-        self.lbl_form_title.setStyleSheet("color: #000000; background: transparent;")
+        self.lbl_form_title.setStyleSheet(f"color: {Colors.TEXT_MAIN}; background: transparent;")
         self.lbl_form_title.setAlignment(Qt.AlignCenter)
         right_layout.addWidget(self.lbl_form_title)
 
         # 회색 둥근 외부 박스
         right_outer = QFrame(right_container)
-        right_outer.setStyleSheet("""
-            QFrame {
-                background-color: #DCDCDC;
-                border-radius: 10px;
-            }
-        """)
+        right_outer.setStyleSheet(Styles.PANEL_OUTER)
         right_outer.setAttribute(Qt.WA_StyledBackground, True)
 
         right_outer_layout = QVBoxLayout(right_outer)
@@ -415,12 +210,7 @@ class SettingsDesignerView(QWidget):
 
         # 흰색 내부 폼 박스
         right_inner = QFrame(right_outer)
-        right_inner.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 6px;
-            }
-        """)
+        right_inner.setStyleSheet(Styles.PANEL_INNER)
         right_inner.setAttribute(Qt.WA_StyledBackground, True)
 
         inner_layout = QVBoxLayout(right_inner)
@@ -429,33 +219,26 @@ class SettingsDesignerView(QWidget):
 
         # 2.1 이름 입력 행
         frame_name = QFrame(right_inner)
-        frame_name.setStyleSheet("""
-            QFrame {
-                border: none;
-                border-bottom: 1.5px solid #7A7A7A;
-                border-radius: 0px;
-                background-color: transparent;
-            }
-        """)
+        frame_name.setStyleSheet(Styles.UNDERLINE_ROW)
         row_name = QHBoxLayout(frame_name)
         row_name.setContentsMargins(0, 0, 0, 4)
         row_name.setSpacing(10)
 
         lbl_name = QLabel("이름<sup style='color:red;'>*</sup> :", frame_name)
         lbl_name.setFont(QFont("Inter", 12, QFont.Bold))
-        lbl_name.setStyleSheet("color: #000000; border: none; background: transparent;")
-        
+        lbl_name.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
+
         self.txt_name = QLineEdit(frame_name)
         self.txt_name.setPlaceholderText("예) 홍길동")
         self.txt_name.setFont(QFont("Inter", 12))
         self.txt_name.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.txt_name.setStyleSheet("""
-            QLineEdit {
+        self.txt_name.setStyleSheet(f"""
+            QLineEdit {{
                 border: none;
                 background-color: transparent;
-                color: #000000;
+                color: {Colors.TEXT_MAIN};
                 padding: 0px;
-            }
+            }}
         """)
         self.txt_name.textChanged.connect(self.check_designer_modified)
 
@@ -465,33 +248,26 @@ class SettingsDesignerView(QWidget):
 
         # 2.2 전화번호 입력 행
         frame_phone = QFrame(right_inner)
-        frame_phone.setStyleSheet("""
-            QFrame {
-                border: none;
-                border-bottom: 1.5px solid #7A7A7A;
-                border-radius: 0px;
-                background-color: transparent;
-            }
-        """)
+        frame_phone.setStyleSheet(Styles.UNDERLINE_ROW)
         row_phone = QHBoxLayout(frame_phone)
         row_phone.setContentsMargins(0, 0, 0, 4)
         row_phone.setSpacing(10)
 
         lbl_phone = QLabel("전화번호<sup style='color:red;'>*</sup> :", frame_phone)
         lbl_phone.setFont(QFont("Inter", 12, QFont.Bold))
-        lbl_phone.setStyleSheet("color: #000000; border: none; background: transparent;")
+        lbl_phone.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
 
         self.txt_phone = QLineEdit(frame_phone)
         self.txt_phone.setPlaceholderText("예) 010-1234-5678")
         self.txt_phone.setFont(QFont("Inter", 12))
         self.txt_phone.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.txt_phone.setStyleSheet("""
-            QLineEdit {
+        self.txt_phone.setStyleSheet(f"""
+            QLineEdit {{
                 border: none;
                 background-color: transparent;
-                color: #000000;
+                color: {Colors.TEXT_MAIN};
                 padding: 0px;
-            }
+            }}
         """)
         self.txt_phone.textChanged.connect(self.on_phone_number_changed)
 
@@ -501,33 +277,26 @@ class SettingsDesignerView(QWidget):
 
         # 2.3 직급 입력 행
         frame_position = QFrame(right_inner)
-        frame_position.setStyleSheet("""
-            QFrame {
-                border: none;
-                border-bottom: 1.5px solid #7A7A7A;
-                border-radius: 0px;
-                background-color: transparent;
-            }
-        """)
+        frame_position.setStyleSheet(Styles.UNDERLINE_ROW)
         row_position = QHBoxLayout(frame_position)
         row_position.setContentsMargins(0, 0, 0, 4)
         row_position.setSpacing(10)
 
         lbl_position = QLabel("직급<sup style='color:red;'>*</sup> :", frame_position)
         lbl_position.setFont(QFont("Inter", 12, QFont.Bold))
-        lbl_position.setStyleSheet("color: #000000; border: none; background: transparent;")
+        lbl_position.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
 
         self.txt_position = QLineEdit(frame_position)
         self.txt_position.setPlaceholderText("예) 시니어 디자이너")
         self.txt_position.setFont(QFont("Inter", 12))
         self.txt_position.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.txt_position.setStyleSheet("""
-            QLineEdit {
+        self.txt_position.setStyleSheet(f"""
+            QLineEdit {{
                 border: none;
                 background-color: transparent;
-                color: #000000;
+                color: {Colors.TEXT_MAIN};
                 padding: 0px;
-            }
+            }}
         """)
         self.txt_position.textChanged.connect(self.check_designer_modified)
 
@@ -542,17 +311,7 @@ class SettingsDesignerView(QWidget):
         self.btn_submit = QPushButton("", right_container)
         self.btn_submit.setFixedHeight(48)
         self.btn_submit.setCursor(Qt.PointingHandCursor)
-        self.btn_submit.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        self.btn_submit.setStyleSheet(Styles.primary_btn())
         btn_submit_layout = QHBoxLayout(self.btn_submit)
         btn_submit_layout.setContentsMargins(10, 0, 10, 0)
         btn_submit_layout.setAlignment(Qt.AlignCenter)
@@ -561,7 +320,7 @@ class SettingsDesignerView(QWidget):
         self.lbl_btn_submit_text.setFont(QFont("Inter", 13, QFont.Bold))
         self.lbl_btn_submit_text.setAlignment(Qt.AlignCenter)
         self.lbl_btn_submit_text.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        self.lbl_btn_submit_text.setStyleSheet("color: #FFFFFF; background: transparent; border: none;")
+        self.lbl_btn_submit_text.setStyleSheet(f"color: {Colors.WHITE}; background: transparent; border: none;")
         btn_submit_layout.addWidget(self.lbl_btn_submit_text)
 
         self.btn_submit.clicked.connect(self.save_designer)
@@ -570,17 +329,7 @@ class SettingsDesignerView(QWidget):
         self.btn_delete.setFixedHeight(44)
         self.btn_delete.setCursor(Qt.PointingHandCursor)
         self.btn_delete.setFont(QFont("Inter", 12, QFont.Bold))
-        self.btn_delete.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.DANGER};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: #B30000;
-            }}
-        """)
+        self.btn_delete.setStyleSheet(Styles.danger_btn(radius=8))
         self.btn_delete.setVisible(False)
         self.btn_delete.clicked.connect(self.delete_designer)
 
@@ -605,7 +354,7 @@ class SettingsDesignerView(QWidget):
             self.lbl_btn_submit_text.setText("등록하기")
         elif is_dirty:
             self.lbl_btn_submit_text.setText(
-                "직원 정보 수정하기 <span style='color:#FF4D4F; font-weight:bold;'>*</span>"
+                f"직원 정보 수정하기 <span style='color:{Colors.DIRTY_STAR}; font-weight:bold;'>*</span>"
             )
         else:
             self.lbl_btn_submit_text.setText("직원 정보 수정하기")
@@ -647,27 +396,7 @@ class SettingsDesignerView(QWidget):
 
     def on_phone_number_changed(self, text: str):
         """전화번호 입력 시 자동 하이픈(-) 포맷팅"""
-        digits = "".join(filter(str.isdigit, text))
-        if len(digits) > 11:
-            digits = digits[:11]
-
-        formatted = digits
-        if digits.startswith("02"):
-            if len(digits) <= 2:
-                formatted = digits
-            elif len(digits) <= 5:
-                formatted = f"{digits[:2]}-{digits[2:]}"
-            elif len(digits) <= 9:
-                formatted = f"{digits[:2]}-{digits[2:-4]}-{digits[-4:]}"
-            else:
-                formatted = f"{digits[:2]}-{digits[2:6]}-{digits[6:]}"
-        else:
-            if len(digits) <= 3:
-                formatted = digits
-            elif len(digits) <= 7:
-                formatted = f"{digits[:3]}-{digits[3:]}"
-            else:
-                formatted = f"{digits[:3]}-{digits[3:-4]}-{digits[-4:]}"
+        formatted = format_korean_phone(text)
 
         self.txt_phone.blockSignals(True)
         self.txt_phone.setText(formatted)
@@ -800,7 +529,16 @@ class SettingsDesignerView(QWidget):
         if self.selected_user_id is None:
             return
 
-        dialog = ConfirmDeleteDialog(self)
+        dialog = CustomConfirmDialog(
+            "직원 삭제",
+            f"해당 직원을 정말로 <span style='color:{Colors.DANGER_SOFT}; font-weight:bold;'>삭제</span> 하시겠습니까?",
+            self,
+            confirm_text="확인",
+            cancel_text="취소",
+            width=480,
+            height=200,
+            outline_confirm=True,
+        )
         if dialog.exec() == QDialog.Accepted:
             if self.db_manager.delete_designer(self.selected_user_id):
                 CustomAlertDialog("삭제 완료", f"'{self.txt_name.text().strip()}' 직원이 삭제되었습니다.", self).exec()

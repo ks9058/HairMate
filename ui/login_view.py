@@ -64,17 +64,7 @@ class LoginView(QWidget):
         self.progress_bar.setFixedSize(280, 6)
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setTextVisible(False)
-        self.progress_bar.setStyleSheet(f"""
-            QProgressBar {{
-                border: none;
-                background-color: #E0E0E0;
-                border-radius: 3px;
-            }}
-            QProgressBar::chunk {{
-                background-color: {Colors.PRIMARY};
-                border-radius: 3px;
-            }}
-        """)
+        self.progress_bar.setStyleSheet(Styles.progress_bar(radius=3))
         self.progress_bar.setVisible(False)
         layout.addWidget(self.progress_bar, alignment=Qt.AlignCenter)
 

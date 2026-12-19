@@ -1,136 +1,14 @@
-import os
 import calendar
-from datetime import datetime
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
     QFrame, QStackedWidget, QComboBox, QDateEdit, QGridLayout,
     QCalendarWidget
 )
 from PySide6.QtCore import Qt, QDate, Signal
-from PySide6.QtGui import QFont, QColor, QPainter, QPen, QBrush, QPainterPath, QPixmap
-from ui.theme import Colors
+from PySide6.QtGui import QFont, QColor, QPainter, QPen, QBrush, QPainterPath
+from ui.theme import Colors, Styles
+from ui.common_widgets import format_designer_label
 from core.db_manager import DBManager
-
-
-def get_resource_arrow_path(direction: str = "down") -> str:
-    """프로젝트 루트의 resources 폴더에 깔끔한 화살표 PNG를 생성하고 절대 경로 반환"""
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    res_dir = os.path.join(project_root, "resources")
-    os.makedirs(res_dir, exist_ok=True)
-
-    file_path = os.path.join(res_dir, f"arrow_{direction}.png")
-    if not os.path.exists(file_path):
-        pixmap = QPixmap(24, 24)
-        pixmap.fill(Qt.transparent)
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor("#444444"), 2)
-        pen.setCapStyle(Qt.RoundCap)
-        pen.setJoinStyle(Qt.RoundJoin)
-        painter.setPen(pen)
-
-        if direction == "down":
-            painter.drawLine(5, 9, 12, 16)
-            painter.drawLine(12, 16, 19, 9)
-        elif direction == "up":
-            painter.drawLine(5, 15, 12, 8)
-            painter.drawLine(12, 8, 19, 15)
-
-        painter.end()
-        pixmap.save(file_path, "PNG")
-
-    return file_path.replace("\\", "/")
-
-
-def get_calendar_widget_style() -> str:
-    """예약관리와 동일한 캘린더 위젯 스타일"""
-    return f"""
-        QCalendarWidget {{
-            background-color: #FFFFFF;
-            border: none;
-            border-radius: 6px;
-        }}
-        QCalendarWidget QWidget#qt_calendar_navigationbar {{
-            background-color: {Colors.PRIMARY};
-            min-height: 40px;
-            border-top-left-radius: 8px;
-            border-top-right-radius: 8px;
-            border-bottom-left-radius: 0px;
-            border-bottom-right-radius: 0px;
-        }}
-        QCalendarWidget QToolButton {{
-            color: #FFFFFF;
-            font-size: 13px;
-            font-weight: bold;
-            background-color: transparent;
-            border: none;
-            margin: 2px;
-            padding: 4px 6px;
-        }}
-        QCalendarWidget QToolButton#qt_calendar_monthbutton,
-        QCalendarWidget QToolButton#qt_calendar_yearbutton {{
-            padding-right: 18px;
-        }}
-        QCalendarWidget QToolButton#qt_calendar_monthbutton::menu-indicator,
-        QCalendarWidget QToolButton#qt_calendar_yearbutton::menu-indicator {{
-            subcontrol-origin: padding;
-            subcontrol-position: center right;
-            right: 4px;
-            top: 0px;
-        }}
-        QCalendarWidget QToolButton:hover {{
-            background-color: {Colors.PRIMARY_HOVER};
-            border-radius: 4px;
-        }}
-        QCalendarWidget QMenu {{
-            background-color: #FFFFFF;
-            color: #000000;
-            font-size: 12px;
-            border: 1px solid #B0B0B0;
-        }}
-        QCalendarWidget QMenu::item {{
-            padding: 6px 20px;
-            color: #000000;
-        }}
-        QCalendarWidget QMenu::item:selected {{
-            background-color: #555555;
-            color: #FFFFFF;
-            font-weight: bold;
-        }}
-        QCalendarWidget QSpinBox {{
-            color: #FFFFFF;
-            background-color: transparent;
-            font-weight: bold;
-            font-size: 13px;
-            selection-background-color: {Colors.PRIMARY_HOVER};
-            selection-color: #FFFFFF;
-        }}
-        QCalendarWidget QAbstractItemView:enabled {{
-            color: #000000;
-            background-color: #FFFFFF;
-            selection-background-color: #4B5563;
-            selection-color: #FFFFFF;
-            font-size: 12px;
-            font-weight: bold;
-            outline: none;
-        }}
-        QCalendarWidget QAbstractItemView::item:selected {{
-            background-color: #4B5563;
-            color: #FFFFFF;
-            border-radius: 4px;
-        }}
-        QCalendarWidget QAbstractItemView::item:hover {{
-            background-color: #E5E7EB;
-            color: #111827;
-        }}
-        QCalendarWidget QWidget#qt_calendar_calendarview {{
-            background-color: #FFFFFF;
-            border-top-left-radius: 0px;
-            border-top-right-radius: 0px;
-            border-bottom-left-radius: 6px;
-            border-bottom-right-radius: 6px;
-        }}
-    """
 
 
 class ClickableDayCell(QFrame):
@@ -196,7 +74,7 @@ class SalesTrendChartWidget(QWidget):
 
         # 평균 이상 초록 원
         painter.setPen(QPen(QColor("#059669"), 2.0))
-        painter.setBrush(QBrush(QColor("#FFFFFF")))
+        painter.setBrush(QBrush(QColor(Colors.WHITE)))
         painter.drawEllipse(draw_x + 1, y_center - 4, 8, 8)
         draw_x += 12
 
@@ -207,7 +85,7 @@ class SalesTrendChartWidget(QWidget):
 
         # 평균 미만 주황 원
         painter.setPen(QPen(QColor("#EA580C"), 2.0))
-        painter.setBrush(QBrush(QColor("#FFFFFF")))
+        painter.setBrush(QBrush(QColor(Colors.WHITE)))
         painter.drawEllipse(draw_x + 1, y_center - 4, 8, 8)
         draw_x += 12
 
@@ -217,11 +95,11 @@ class SalesTrendChartWidget(QWidget):
         draw_x += w3 + 20
 
         # 빨간 점선 - 평균 매출액
-        painter.setPen(QPen(QColor("#DC2626"), 2.0, Qt.DashLine))
+        painter.setPen(QPen(QColor(Colors.DANGER_RED), 2.0, Qt.DashLine))
         painter.drawLine(draw_x, y_center, draw_x + 18, y_center)
         draw_x += 24
 
-        painter.setPen(QPen(QColor("#B91C1C")))
+        painter.setPen(QPen(QColor(Colors.DANGER_RED_HOVER)))
         painter.drawText(draw_x, 4, avg_w, 20, Qt.AlignVCenter | Qt.AlignLeft, avg_label)
 
     def paintEvent(self, event):
@@ -259,7 +137,7 @@ class SalesTrendChartWidget(QWidget):
 
             val_txt = f"{int(max_val * (3 - i) / 3):,}원"
             painter.setFont(QFont("Inter", 8, QFont.Weight.Normal))
-            painter.setPen(QPen(QColor("#888888")))
+            painter.setPen(QPen(QColor(Colors.DISABLED_BG)))
             painter.drawText(4, int(y) - 10, margin_left - 12, 20, Qt.AlignRight | Qt.AlignVCenter, val_txt)
 
         n_pts = len(self.trend_data)
@@ -299,7 +177,7 @@ class SalesTrendChartWidget(QWidget):
             avg_y = margin_top + chart_h - (self.avg_amount / max_val * chart_h)
             avg_y_int = int(avg_y)
 
-            avg_pen = QPen(QColor("#DC2626"), 1.8, Qt.DashLine)
+            avg_pen = QPen(QColor(Colors.DANGER_RED), 1.8, Qt.DashLine)
             painter.setPen(avg_pen)
             painter.drawLine(margin_left, avg_y_int, w - margin_right, avg_y_int)
 
@@ -314,7 +192,7 @@ class SalesTrendChartWidget(QWidget):
             painter.setBrush(QBrush(QColor("#FEF2F2")))
             painter.drawRoundedRect(int(badge_x), int(badge_y), int(badge_w), badge_h, 4, 4)
 
-            painter.setPen(QPen(QColor("#B91C1C")))
+            painter.setPen(QPen(QColor(Colors.DANGER_RED_HOVER)))
             painter.drawText(int(badge_x), int(badge_y), int(badge_w), badge_h, Qt.AlignCenter, badge_text)
 
         # 1단계: 모든 데이터 포인트 원 먼저 그리기
@@ -325,7 +203,7 @@ class SalesTrendChartWidget(QWidget):
                 pt_color = QColor(Colors.PRIMARY)
 
             painter.setPen(QPen(pt_color, 2.2))
-            painter.setBrush(QBrush(QColor("#FFFFFF")))
+            painter.setBrush(QBrush(QColor(Colors.WHITE)))
             painter.drawEllipse(int(x) - 4, int(y) - 4, 8, 8)
 
         # 2단계: 금액 라벨 충돌 회피 배치
@@ -346,7 +224,7 @@ class SalesTrendChartWidget(QWidget):
                 continue
 
             is_above = amt >= self.avg_amount and self.avg_amount > 0
-            pt_color = QColor("#059669") if is_above else (QColor("#EA580C") if amt > 0 else QColor("#64748B"))
+            pt_color = QColor("#059669") if is_above else (QColor("#EA580C") if amt > 0 else QColor(Colors.TEXT_SLATE_MUTED))
             if self.avg_amount == 0 and amt > 0:
                 pt_color = QColor(Colors.PRIMARY)
 
@@ -383,7 +261,7 @@ class SalesTrendChartWidget(QWidget):
             placed_rects.append((txt_x, chosen_y, txt_x + txt_w, chosen_y + txt_h))
 
             if abs((chosen_y + txt_h // 2) - int(y)) > txt_h + 6:
-                painter.setPen(QPen(QColor("#CBD5E1"), 1, Qt.DotLine))
+                painter.setPen(QPen(QColor(Colors.BORDER_SLATE), 1, Qt.DotLine))
                 line_end_y = chosen_y + txt_h if chosen_y < y else chosen_y
                 painter.drawLine(int(x), int(y), int(x), line_end_y)
 
@@ -412,8 +290,6 @@ class SalesAnalyticsView(QWidget):
         main_layout.setContentsMargins(25, 15, 25, 14)
         main_layout.setSpacing(8)
 
-        arrow_down_path = get_resource_arrow_path("down")
-
         # 1. 탭 전환 버튼 영역 (최상단 배치)
         tab_btn_layout = QHBoxLayout()
         tab_btn_layout.setSpacing(8)
@@ -436,70 +312,8 @@ class SalesAnalyticsView(QWidget):
         main_layout.addLayout(tab_btn_layout)
 
         # 공통 입력 스타일
-        unified_input_border = """
-            border: 1.5px solid #C0C0C0;
-            border-radius: 4px;
-            background-color: #FAFAFA;
-            color: #000000;
-        """
-
-        bordered_combo_style = f"""
-            QComboBox {{
-                {unified_input_border}
-                padding-left: 8px;
-                padding-right: 22px;
-            }}
-            QComboBox:focus {{
-                border: 1.5px solid {Colors.PRIMARY};
-                background-color: #FFFFFF;
-            }}
-            QComboBox::drop-down {{
-                subcontrol-origin: border;
-                subcontrol-position: center right;
-                width: 22px;
-                border: none;
-                background: transparent;
-            }}
-            QComboBox::down-arrow {{
-                image: url("{arrow_down_path}");
-                width: 11px;
-                height: 11px;
-                margin-right: 4px;
-            }}
-            QComboBox QAbstractItemView {{
-                background-color: #FFFFFF;
-                color: #000000;
-                border: 1px solid #B0B0B0;
-                selection-background-color: #E8F5E9;
-                selection-color: #000000;
-            }}
-        """
-
-        bordered_date_style = f"""
-            QDateEdit {{
-                {unified_input_border}
-                padding-left: 8px;
-                padding-right: 20px;
-            }}
-            QDateEdit:focus {{
-                border: 1.5px solid {Colors.PRIMARY};
-                background-color: #FFFFFF;
-            }}
-            QDateEdit::drop-down {{
-                subcontrol-origin: border;
-                subcontrol-position: center right;
-                width: 20px;
-                border: none;
-                background: transparent;
-            }}
-            QDateEdit::down-arrow {{
-                image: url("{arrow_down_path}");
-                width: 10px;
-                height: 10px;
-                margin-right: 4px;
-            }}
-            {get_calendar_widget_style()}
-        """
+        bordered_combo_style = Styles.combo_box(radius=4, font_size="", pad_left=8, pad_right=22)
+        bordered_date_style = Styles.date_edit(radius=4, font_size="", pad_left=8, pad_right=20)
 
         # 2. 필터 바 스택 (0: 매출 캘린더 필터 바 / 1: 상세 분석 필터 바)
         self.filter_stack = QStackedWidget(self)
@@ -507,7 +321,7 @@ class SalesAnalyticsView(QWidget):
 
         # [0] 매출 캘린더 필터 바 (디자이너 + 조회 년/월 콤보박스)
         self.cal_filter_bar = QFrame(self)
-        self.cal_filter_bar.setStyleSheet("background-color: #DCDCDC; border-radius: 8px;")
+        self.cal_filter_bar.setStyleSheet(f"background-color: {Colors.PANEL_OUTER}; border-radius: 8px;")
         self.cal_filter_bar.setAttribute(Qt.WA_StyledBackground, True)
         cf_layout = QHBoxLayout(self.cal_filter_bar)
         cf_layout.setContentsMargins(5, 4, 5, 4)
@@ -515,7 +329,7 @@ class SalesAnalyticsView(QWidget):
 
         cal_des_box = QFrame(self.cal_filter_bar)
         cal_des_box.setFixedHeight(38)
-        cal_des_box.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        cal_des_box.setStyleSheet(Styles.PANEL_INNER)
         cal_des_box.setAttribute(Qt.WA_StyledBackground, True)
         cd_l = QHBoxLayout(cal_des_box)
         cd_l.setContentsMargins(12, 4, 12, 4)
@@ -523,7 +337,7 @@ class SalesAnalyticsView(QWidget):
 
         lbl_cal_des = QLabel("디자이너 :", cal_des_box)
         lbl_cal_des.setFont(QFont("Inter", 10.5, QFont.Weight.Bold))
-        lbl_cal_des.setStyleSheet("background: transparent; border: none; color: #333333;")
+        lbl_cal_des.setStyleSheet(f"background: transparent; border: none; color: {Colors.TEXT_DARK};")
 
         self.cb_cal_designer = QComboBox(cal_des_box)
         self.cb_cal_designer.setFixedHeight(28)
@@ -536,7 +350,7 @@ class SalesAnalyticsView(QWidget):
 
         cal_month_box = QFrame(self.cal_filter_bar)
         cal_month_box.setFixedHeight(38)
-        cal_month_box.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        cal_month_box.setStyleSheet(Styles.PANEL_INNER)
         cal_month_box.setAttribute(Qt.WA_StyledBackground, True)
         cm_l = QHBoxLayout(cal_month_box)
         cm_l.setContentsMargins(12, 4, 12, 4)
@@ -544,21 +358,21 @@ class SalesAnalyticsView(QWidget):
 
         lbl_cal_month = QLabel("조회 년/월 :", cal_month_box)
         lbl_cal_month.setFont(QFont("Inter", 10.5, QFont.Weight.Bold))
-        lbl_cal_month.setStyleSheet("background: transparent; border: none; color: #333333;")
+        lbl_cal_month.setStyleSheet(f"background: transparent; border: none; color: {Colors.TEXT_DARK};")
 
         btn_prev_month = QPushButton("‹", cal_month_box)
         btn_prev_month.setFixedSize(26, 28)
         btn_prev_month.setCursor(Qt.PointingHandCursor)
-        btn_prev_month.setStyleSheet("""
-            QPushButton {
-                background-color: #F1F5F9;
+        btn_prev_month.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.SLATE_BG};
                 color: #334155;
-                border: 1px solid #CBD5E1;
+                border: 1px solid {Colors.BORDER_SLATE};
                 border-radius: 4px;
                 font-size: 14px;
                 font-weight: bold;
-            }
-            QPushButton:hover { background-color: #E2E8F0; }
+            }}
+            QPushButton:hover {{ background-color: {Colors.SLATE_HOVER}; }}
         """)
         btn_prev_month.clicked.connect(lambda: self._shift_calendar_month(-1))
 
@@ -591,16 +405,16 @@ class SalesAnalyticsView(QWidget):
         btn_next_month = QPushButton("›", cal_month_box)
         btn_next_month.setFixedSize(26, 28)
         btn_next_month.setCursor(Qt.PointingHandCursor)
-        btn_next_month.setStyleSheet("""
-            QPushButton {
-                background-color: #F1F5F9;
+        btn_next_month.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.SLATE_BG};
                 color: #334155;
-                border: 1px solid #CBD5E1;
+                border: 1px solid {Colors.BORDER_SLATE};
                 border-radius: 4px;
                 font-size: 14px;
                 font-weight: bold;
-            }
-            QPushButton:hover { background-color: #E2E8F0; }
+            }}
+            QPushButton:hover {{ background-color: {Colors.SLATE_HOVER}; }}
         """)
         btn_next_month.clicked.connect(lambda: self._shift_calendar_month(1))
 
@@ -616,7 +430,7 @@ class SalesAnalyticsView(QWidget):
 
         # [1] 상세 분석 필터 바 (디자이너 + 조회 기간)
         self.period_filter_bar = QFrame(self)
-        self.period_filter_bar.setStyleSheet("background-color: #DCDCDC; border-radius: 8px;")
+        self.period_filter_bar.setStyleSheet(f"background-color: {Colors.PANEL_OUTER}; border-radius: 8px;")
         self.period_filter_bar.setAttribute(Qt.WA_StyledBackground, True)
         pf_layout = QHBoxLayout(self.period_filter_bar)
         pf_layout.setContentsMargins(5, 4, 5, 4)
@@ -624,7 +438,7 @@ class SalesAnalyticsView(QWidget):
 
         designer_box = QFrame(self.period_filter_bar)
         designer_box.setFixedHeight(38)
-        designer_box.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        designer_box.setStyleSheet(Styles.PANEL_INNER)
         designer_box.setAttribute(Qt.WA_StyledBackground, True)
         des_l = QHBoxLayout(designer_box)
         des_l.setContentsMargins(12, 4, 12, 4)
@@ -632,7 +446,7 @@ class SalesAnalyticsView(QWidget):
 
         lbl_des_title = QLabel("디자이너 :", designer_box)
         lbl_des_title.setFont(QFont("Inter", 10.5, QFont.Weight.Bold))
-        lbl_des_title.setStyleSheet("background: transparent; border: none; color: #333333;")
+        lbl_des_title.setStyleSheet(f"background: transparent; border: none; color: {Colors.TEXT_DARK};")
 
         self.cb_designer = QComboBox(designer_box)
         self.cb_designer.setFixedHeight(28)
@@ -645,7 +459,7 @@ class SalesAnalyticsView(QWidget):
 
         date_box = QFrame(self.period_filter_bar)
         date_box.setFixedHeight(38)
-        date_box.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        date_box.setStyleSheet(Styles.PANEL_INNER)
         date_box.setAttribute(Qt.WA_StyledBackground, True)
         date_l = QHBoxLayout(date_box)
         date_l.setContentsMargins(12, 4, 12, 4)
@@ -653,7 +467,7 @@ class SalesAnalyticsView(QWidget):
 
         lbl_date_title = QLabel("조회기간 :", date_box)
         lbl_date_title.setFont(QFont("Inter", 10.5, QFont.Weight.Bold))
-        lbl_date_title.setStyleSheet("background: transparent; border: none; color: #333333;")
+        lbl_date_title.setStyleSheet(f"background: transparent; border: none; color: {Colors.TEXT_DARK};")
 
         self.date_start = QDateEdit(date_box)
         self.date_start.setDisplayFormat("yyyy-MM-dd")
@@ -671,7 +485,7 @@ class SalesAnalyticsView(QWidget):
         lbl_tilde = QLabel("~", date_box)
         lbl_tilde.setFont(QFont("Inter", 11, QFont.Weight.Bold))
         lbl_tilde.setAlignment(Qt.AlignCenter)
-        lbl_tilde.setStyleSheet("background: transparent; border: none; color: #333333;")
+        lbl_tilde.setStyleSheet(f"background: transparent; border: none; color: {Colors.TEXT_DARK};")
 
         self.date_end = QDateEdit(date_box)
         self.date_end.setDisplayFormat("yyyy-MM-dd")
@@ -711,7 +525,7 @@ class SalesAnalyticsView(QWidget):
         # 월간 요약 바 (선택 월 총 매출액 / 선택 월 실매출액 / 방문 고객수 / 예약건 / 결제건)
         cal_summary_outer = QFrame(page_calendar)
         cal_summary_outer.setFixedHeight(44)
-        cal_summary_outer.setStyleSheet("background-color: #DCDCDC; border-radius: 8px;")
+        cal_summary_outer.setStyleSheet(f"background-color: {Colors.PANEL_OUTER}; border-radius: 8px;")
         cs_o_layout = QHBoxLayout(cal_summary_outer)
         cs_o_layout.setContentsMargins(5, 4, 5, 4)
         cs_o_layout.setSpacing(6)
@@ -731,13 +545,13 @@ class SalesAnalyticsView(QWidget):
 
         # 한달 매출 캘린더 그리드 컨테이너
         cal_grid_outer = QFrame(page_calendar)
-        cal_grid_outer.setStyleSheet("background-color: #DCDCDC; border-radius: 10px;")
+        cal_grid_outer.setStyleSheet(Styles.PANEL_OUTER)
         cgo_layout = QVBoxLayout(cal_grid_outer)
         cgo_layout.setContentsMargins(6, 6, 6, 6)
         cgo_layout.setSpacing(0)
 
         cal_grid_inner = QFrame(cal_grid_outer)
-        cal_grid_inner.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        cal_grid_inner.setStyleSheet(Styles.PANEL_INNER)
         cgi_layout = QVBoxLayout(cal_grid_inner)
         cgi_layout.setContentsMargins(6, 6, 6, 6)
         cgi_layout.setSpacing(4)
@@ -752,13 +566,13 @@ class SalesAnalyticsView(QWidget):
             lbl_dow.setAlignment(Qt.AlignCenter)
             lbl_dow.setFont(QFont("Inter", 9.5, QFont.Weight.Bold))
             if idx == 0:
-                fg = "#DC2626"
+                fg = Colors.DANGER_RED
                 bg = "#FEF2F2"
             elif idx == 6:
                 fg = "#2563EB"
                 bg = "#EFF6FF"
             else:
-                fg = "#FFFFFF"
+                fg = Colors.WHITE
                 bg = Colors.PRIMARY
             lbl_dow.setStyleSheet(f"""
                 QLabel {{
@@ -792,7 +606,7 @@ class SalesAnalyticsView(QWidget):
 
         # KPI 1행: 총 매출액, 실매출액, 일평균 매출액
         kpi1_outer = QFrame(page_period)
-        kpi1_outer.setStyleSheet("background-color: #DCDCDC; border-radius: 10px;")
+        kpi1_outer.setStyleSheet(Styles.PANEL_OUTER)
         k1_layout = QHBoxLayout(kpi1_outer)
         k1_layout.setContentsMargins(6, 6, 6, 6)
         k1_layout.setSpacing(6)
@@ -808,7 +622,7 @@ class SalesAnalyticsView(QWidget):
 
         # KPI 2행: 시술자 수, 예약자 수, 시술 시간, 매출 기여도
         kpi2_outer = QFrame(page_period)
-        kpi2_outer.setStyleSheet("background-color: #DCDCDC; border-radius: 10px;")
+        kpi2_outer.setStyleSheet(Styles.PANEL_OUTER)
         k2_layout = QHBoxLayout(kpi2_outer)
         k2_layout.setContentsMargins(6, 6, 6, 6)
         k2_layout.setSpacing(6)
@@ -826,7 +640,7 @@ class SalesAnalyticsView(QWidget):
 
         # KPI 3행: 결제 수단별 매출 (카드, 현금, 선결제, 포인트)
         pay_method_outer = QFrame(page_period)
-        pay_method_outer.setStyleSheet("background-color: #DCDCDC; border-radius: 10px;")
+        pay_method_outer.setStyleSheet(Styles.PANEL_OUTER)
         k3_layout = QHBoxLayout(pay_method_outer)
         k3_layout.setContentsMargins(6, 6, 6, 6)
         k3_layout.setSpacing(6)
@@ -844,12 +658,12 @@ class SalesAnalyticsView(QWidget):
 
         # 추이 꺾은선 그래프
         chart_outer = QFrame(page_period)
-        chart_outer.setStyleSheet("background-color: #DCDCDC; border-radius: 10px;")
+        chart_outer.setStyleSheet(Styles.PANEL_OUTER)
         co_layout = QVBoxLayout(chart_outer)
         co_layout.setContentsMargins(6, 6, 6, 6)
 
         chart_inner = QFrame(chart_outer)
-        chart_inner.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        chart_inner.setStyleSheet(Styles.PANEL_INNER)
         ci_layout = QVBoxLayout(chart_inner)
         ci_layout.setContentsMargins(8, 6, 8, 6)
 
@@ -869,7 +683,7 @@ class SalesAnalyticsView(QWidget):
     # -------------------------------------------------------------
     def _create_kpi_card(self, title: str, val: str, compact: bool = False, highlight_color: str = None) -> QFrame:
         card = QFrame(self)
-        card.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        card.setStyleSheet(Styles.PANEL_INNER)
         layout = QHBoxLayout(card)
         if compact:
             layout.setContentsMargins(12, 4, 12, 4)
@@ -884,13 +698,13 @@ class SalesAnalyticsView(QWidget):
 
         lbl_t = QLabel(title, card)
         lbl_t.setFont(title_font)
-        lbl_t.setStyleSheet("color: #333333; background: transparent; border: none;")
+        lbl_t.setStyleSheet(f"color: {Colors.TEXT_DARK}; background: transparent; border: none;")
 
         lbl_v = QLabel(val, card)
         lbl_v.setObjectName("kpi_val")
         lbl_v.setFont(val_font)
         lbl_v.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        v_color = highlight_color if highlight_color else "#000000"
+        v_color = highlight_color if highlight_color else Colors.TEXT_MAIN
         lbl_v.setStyleSheet(f"color: {v_color}; background: transparent; border: none;")
 
         layout.addWidget(lbl_t)
@@ -910,16 +724,16 @@ class SalesAnalyticsView(QWidget):
 
         if is_today:
             border_css = f"2px solid {Colors.PRIMARY}"
-            bg_css = "#ECFDF5"
+            bg_css = Colors.SELECTED_BG_SOFT
             hover_bg = "#D1FAE5"
         elif has_activity:
-            border_css = "1.5px solid #CBD5E1"
-            bg_css = "#FFFFFF"
-            hover_bg = "#F1F5F9"
+            border_css = f"1.5px solid {Colors.BORDER_SLATE}"
+            bg_css = Colors.WHITE
+            hover_bg = Colors.SLATE_BG
         else:
-            border_css = "1px solid #E2E8F0"
-            bg_css = "#FAFAFA"
-            hover_bg = "#F1F5F9"
+            border_css = f"1px solid {Colors.SLATE_HOVER}"
+            bg_css = Colors.INPUT_BG
+            hover_bg = Colors.SLATE_BG
 
         cell.setStyleSheet(f"""
             ClickableDayCell {{
@@ -944,11 +758,11 @@ class SalesAnalyticsView(QWidget):
         lbl_day = QLabel(f"{day_num}일", cell)
         lbl_day.setFont(QFont("Inter", 8.5, QFont.Weight.Bold))
         if dow_idx == 0:
-            day_color = "#DC2626"
+            day_color = Colors.DANGER_RED
         elif dow_idx == 6:
             day_color = "#2563EB"
         else:
-            day_color = "#0F172A"
+            day_color = Colors.TEXT_SLATE
         lbl_day.setStyleSheet(f"color: {day_color}; border: none; background: transparent;")
 
         v_cnt = day_info.get("visitor_count", 0)
@@ -958,7 +772,7 @@ class SalesAnalyticsView(QWidget):
         lbl_counts.setFont(QFont("Inter", 7.2))
         lbl_counts.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         lbl_counts.setStyleSheet(
-            f"color: {'#0F172A' if has_activity else '#94A3B8'}; border: none; background: transparent;"
+            f"color: {Colors.TEXT_SLATE if has_activity else '#94A3B8'}; border: none; background: transparent;"
         )
 
         top_row.addWidget(lbl_day)
@@ -988,7 +802,7 @@ class SalesAnalyticsView(QWidget):
         lbl_cum = QLabel(f"누적: {c_sales:,}원", cell)
         lbl_cum.setFont(QFont("Inter", 8.5, QFont.Weight.Bold))
         lbl_cum.setStyleSheet(
-            f"color: {'#334155' if c_sales > 0 else '#CBD5E1'}; border: none; background: transparent;"
+            f"color: {'#334155' if c_sales > 0 else Colors.BORDER_SLATE}; border: none; background: transparent;"
         )
         c_layout.addWidget(lbl_cum)
         c_layout.addStretch()
@@ -998,12 +812,12 @@ class SalesAnalyticsView(QWidget):
     def _create_adjacent_month_cell(self, day_num: int, label_prefix: str = "") -> QFrame:
         """전월 말일 / 익월 초일 표시용 비활성 달력 셀"""
         cell = QFrame(self.cal_cells_widget)
-        cell.setStyleSheet("""
-            QFrame {
+        cell.setStyleSheet(f"""
+            QFrame {{
                 background-color: #F8FAFC;
-                border: 1px dashed #E2E8F0;
+                border: 1px dashed {Colors.SLATE_HOVER};
                 border-radius: 6px;
-            }
+            }}
         """)
         c_layout = QVBoxLayout(cell)
         c_layout.setContentsMargins(6, 4, 6, 4)
@@ -1011,7 +825,7 @@ class SalesAnalyticsView(QWidget):
 
         lbl_day = QLabel(f"{label_prefix}{day_num}일", cell)
         lbl_day.setFont(QFont("Inter", 8.5))
-        lbl_day.setStyleSheet("color: #CBD5E1; border: none; background: transparent;")
+        lbl_day.setStyleSheet(f"color: {Colors.BORDER_SLATE}; border: none; background: transparent;")
         c_layout.addWidget(lbl_day)
         c_layout.addStretch()
         return cell
@@ -1055,18 +869,18 @@ class SalesAnalyticsView(QWidget):
         self.filter_stack.setCurrentIndex(index)
         if index == 0:
             self.btn_tab_calendar.setStyleSheet(
-                f"background-color: {Colors.PRIMARY}; color: #FFFFFF; border: none; border-radius: 6px; font-weight: bold;"
+                f"background-color: {Colors.PRIMARY}; color: {Colors.WHITE}; border: none; border-radius: 6px; font-weight: bold;"
             )
             self.btn_tab_detail.setStyleSheet(
-                "background-color: #E0E0E0; color: #333333; border: none; border-radius: 6px; font-weight: bold;"
+                f"background-color: {Colors.BORDER_LIGHT}; color: {Colors.TEXT_DARK}; border: none; border-radius: 6px; font-weight: bold;"
             )
             self.refresh_calendar_analysis()
         else:
             self.btn_tab_detail.setStyleSheet(
-                f"background-color: {Colors.PRIMARY}; color: #FFFFFF; border: none; border-radius: 6px; font-weight: bold;"
+                f"background-color: {Colors.PRIMARY}; color: {Colors.WHITE}; border: none; border-radius: 6px; font-weight: bold;"
             )
             self.btn_tab_calendar.setStyleSheet(
-                "background-color: #E0E0E0; color: #333333; border: none; border-radius: 6px; font-weight: bold;"
+                f"background-color: {Colors.BORDER_LIGHT}; color: {Colors.TEXT_DARK}; border: none; border-radius: 6px; font-weight: bold;"
             )
             self.refresh_period_analysis()
 
@@ -1078,8 +892,7 @@ class SalesAnalyticsView(QWidget):
             combo.clear()
             combo.addItem("전체 디자이너", "all")
             for d in designers:
-                pos = (d.get("position") or "").strip()
-                label = f"{d['name']} ({pos})" if pos else d["name"]
+                label = format_designer_label(d["name"], d.get("position") or "")
                 combo.addItem(label, d["id"])
             if curr_val is not None:
                 idx = combo.findData(curr_val)

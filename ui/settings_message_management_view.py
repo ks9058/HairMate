@@ -8,8 +8,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QFont, QPainter, QColor, QFontMetrics, QPalette
-from ui.theme import Colors
-from ui.customer_view import CustomAlertDialog
+from ui.theme import Colors, Styles
+from ui.common_widgets import CustomAlertDialog
 from core.db_manager import DBManager
 from core.sms_service import (
     DEFAULT_TEMPLATES,
@@ -18,32 +18,6 @@ from core.sms_service import (
     SmsBalanceWorker,
     SmsSendWorker,
 )
-
-
-SCROLLBAR_STYLE = """
-    QScrollBar:vertical {
-        border: none;
-        background: #EAEAEA;
-        width: 10px;
-        margin: 0px;
-        border-radius: 5px;
-    }
-    QScrollBar::handle:vertical {
-        background: #B0B0B0;
-        min-height: 25px;
-        border-radius: 5px;
-    }
-    QScrollBar::handle:vertical:hover {
-        background: #888888;
-    }
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-        background: none;
-        height: 0px;
-    }
-    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-        background: none;
-    }
-"""
 
 
 class DirtySaveButton(QPushButton):
@@ -87,7 +61,7 @@ class DirtySaveButton(QPushButton):
             if star_font.pointSize() > 0:
                 star_font.setPointSize(star_font.pointSize() + 1)
             painter.setFont(star_font)
-            painter.setPen(QColor("#FF4D4F"))
+            painter.setPen(QColor(Colors.DIRTY_STAR))
 
             star_rect = QRectF(text_right_x + 2, text_top_y - 3, 14, 16)
             painter.drawText(
@@ -113,12 +87,12 @@ class ToggleSwitch(QCheckBox):
         painter.setRenderHint(QPainter.Antialiasing)
 
         rect = QRectF(0, 0, self.width(), self.height())
-        bg_color = QColor(Colors.PRIMARY) if self.isChecked() else QColor("#CBD5E1")
+        bg_color = QColor(Colors.PRIMARY) if self.isChecked() else QColor(Colors.BORDER_SLATE)
         painter.setPen(Qt.NoPen)
         painter.setBrush(bg_color)
         painter.drawRoundedRect(rect, 14, 14)
 
-        painter.setPen(QColor("#FFFFFF"))
+        painter.setPen(QColor(Colors.WHITE))
         font = QFont("Inter", 8, QFont.Weight.Bold)
         painter.setFont(font)
         if self.isChecked():
@@ -128,7 +102,7 @@ class ToggleSwitch(QCheckBox):
             painter.drawText(QRectF(26, 0, 30, self.height()), Qt.AlignCenter, "OFF")
             knob_x = 4
 
-        painter.setBrush(QColor("#FFFFFF"))
+        painter.setBrush(QColor(Colors.WHITE))
         painter.drawEllipse(QRectF(knob_x, 4, 20, 20))
         painter.end()
 
@@ -152,11 +126,11 @@ class PhonePreviewWidget(QFrame):
         outer.setContentsMargins(7, 7, 7, 7)
 
         screen = QFrame(self)
-        screen.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
+        screen.setStyleSheet(f"""
+            QFrame {{
+                background-color: {Colors.WHITE};
                 border-radius: 20px;
-            }
+            }}
         """)
         s_layout = QVBoxLayout(screen)
         s_layout.setContentsMargins(12, 8, 12, 12)
@@ -165,7 +139,7 @@ class PhonePreviewWidget(QFrame):
         top_bar = QHBoxLayout()
         lbl_time = QLabel("9:41", screen)
         lbl_time.setFont(QFont("Inter", 8, QFont.Weight.Bold))
-        lbl_time.setStyleSheet("color: #0F172A; border: none;")
+        lbl_time.setStyleSheet(f"color: {Colors.TEXT_SLATE}; border: none;")
         lbl_signal = QLabel("LTE  100%", screen)
         lbl_signal.setFont(QFont("Inter", 7, QFont.Weight.Bold))
         lbl_signal.setStyleSheet("color: #475569; border: none;")
@@ -179,8 +153,8 @@ class PhonePreviewWidget(QFrame):
         avatar = QLabel("👤", screen)
         avatar.setFixedSize(26, 26)
         avatar.setAlignment(Qt.AlignCenter)
-        avatar.setStyleSheet("""
-            background-color: #E2E8F0;
+        avatar.setStyleSheet(f"""
+            background-color: {Colors.SLATE_HOVER};
             border-radius: 13px;
             font-size: 13px;
             border: none;
@@ -196,16 +170,16 @@ class PhonePreviewWidget(QFrame):
 
         line = QFrame(screen)
         line.setFrameShape(QFrame.HLine)
-        line.setStyleSheet("background-color: #E2E8F0; max-height: 1px; border: none;")
+        line.setStyleSheet(f"background-color: {Colors.SLATE_HOVER}; max-height: 1px; border: none;")
         s_layout.addWidget(line)
 
         bubble = QFrame(screen)
-        bubble.setStyleSheet("""
-            QFrame {
-                background-color: #F1F5F9;
+        bubble.setStyleSheet(f"""
+            QFrame {{
+                background-color: {Colors.SLATE_BG};
                 border-radius: 12px;
-                border: 1px solid #E2E8F0;
-            }
+                border: 1px solid {Colors.SLATE_HOVER};
+            }}
         """)
         b_layout = QVBoxLayout(bubble)
         b_layout.setContentsMargins(10, 9, 10, 9)
@@ -214,7 +188,7 @@ class PhonePreviewWidget(QFrame):
         self.lbl_preview_text.setFont(QFont("Inter", 8))
         self.lbl_preview_text.setWordWrap(True)
         self.lbl_preview_text.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        self.lbl_preview_text.setStyleSheet("color: #0F172A; background: transparent; border: none; line-height: 1.35;")
+        self.lbl_preview_text.setStyleSheet(f"color: {Colors.TEXT_SLATE}; background: transparent; border: none; line-height: 1.35;")
         b_layout.addWidget(self.lbl_preview_text)
 
         s_layout.addWidget(bubble)
@@ -259,7 +233,7 @@ class MessageManagementView(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         scroll.setStyleSheet(f"QScrollArea {{ background-color: {Colors.BACKGROUND}; border: none; }}")
-        scroll.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
+        scroll.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_VERTICAL)
 
         content = QWidget()
         content.setStyleSheet(f"background-color: {Colors.BACKGROUND};")
@@ -273,14 +247,14 @@ class MessageManagementView(QWidget):
 
         lbl_page_title = QLabel("문자 전송 관리 (솔라피 API 연동)", content)
         lbl_page_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
-        lbl_page_title.setStyleSheet("color: #000000; border: none;")
+        lbl_page_title.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none;")
 
         lbl_page_desc = QLabel(
             "매장 상호명 등록 및 선결제 충전·사용·취소 시 고객에게 자동으로 안내 문자를 발송하는 기능입니다.",
             content,
         )
         lbl_page_desc.setFont(QFont("Inter", 11))
-        lbl_page_desc.setStyleSheet("color: #666666; border: none;")
+        lbl_page_desc.setStyleSheet(f"color: {Colors.TEXT_SUB}; border: none;")
 
         title_box.addWidget(lbl_page_title)
         title_box.addWidget(lbl_page_desc)
@@ -296,7 +270,7 @@ class MessageManagementView(QWidget):
 
         lbl_c1_title = QLabel("1. 매장 정보 및 API 인증 설정", card1)
         lbl_c1_title.setFont(QFont("Inter", 12, QFont.Weight.Bold))
-        lbl_c1_title.setStyleSheet("color: #0F172A; border: none;")
+        lbl_c1_title.setStyleSheet(f"color: {Colors.TEXT_SLATE}; border: none;")
         c1_layout.addWidget(lbl_c1_title)
 
         # Row 0: 매장명 (상호명)
@@ -312,7 +286,7 @@ class MessageManagementView(QWidget):
 
         lbl_shop_hint = QLabel("* 입력한 매장명은 안내 문자와 개인정보 동의서에 자동 반영됩니다.", card1)
         lbl_shop_hint.setFont(QFont("Inter", 9))
-        lbl_shop_hint.setStyleSheet("color: #64748B; border: none;")
+        lbl_shop_hint.setStyleSheet(f"color: {Colors.TEXT_SLATE_MUTED}; border: none;")
 
         row_shop.addWidget(lbl_r0)
         row_shop.addWidget(self.input_shop_name)
@@ -407,7 +381,7 @@ class MessageManagementView(QWidget):
         # 하단 구분선 및 상태/포인트/저장 바
         divider1 = QFrame(card1)
         divider1.setFrameShape(QFrame.HLine)
-        divider1.setStyleSheet("background-color: #E2E8F0; max-height: 1px; border: none;")
+        divider1.setStyleSheet(f"background-color: {Colors.SLATE_HOVER}; max-height: 1px; border: none;")
         c1_layout.addWidget(divider1)
 
         bottom_bar1 = QHBoxLayout()
@@ -419,7 +393,7 @@ class MessageManagementView(QWidget):
 
         self.lbl_balance = QLabel("잔여 발송 포인트: 조회 전", card1)
         self.lbl_balance.setFont(QFont("Inter", 10, QFont.Weight.Bold))
-        self.lbl_balance.setStyleSheet("color: #0F172A; border: none;")
+        self.lbl_balance.setStyleSheet(f"color: {Colors.TEXT_SLATE}; border: none;")
 
         self.btn_refresh_balance = QPushButton("↻ 잔액 새로고침", card1)
         self.btn_refresh_balance.setFixedHeight(34)
@@ -456,7 +430,7 @@ class MessageManagementView(QWidget):
 
         lbl_c2_title = QLabel("2. 문자 발송 템플릿 및 미리보기", card2)
         lbl_c2_title.setFont(QFont("Inter", 12, QFont.Weight.Bold))
-        lbl_c2_title.setStyleSheet("color: #0F172A; border: none;")
+        lbl_c2_title.setStyleSheet(f"color: {Colors.TEXT_SLATE}; border: none;")
         left_tpl_col.addWidget(lbl_c2_title)
 
         tab_row = QHBoxLayout()
@@ -483,19 +457,19 @@ class MessageManagementView(QWidget):
         self.txt_template = QTextEdit(card2)
         self.txt_template.setFixedHeight(175)
         self.txt_template.setFont(QFont("Inter", 10))
-        self.txt_template.setStyleSheet("""
-            QTextEdit {
-                background-color: #FFFFFF;
-                border: 1.5px solid #CBD5E1;
+        self.txt_template.setStyleSheet(f"""
+            QTextEdit {{
+                background-color: {Colors.WHITE};
+                border: 1.5px solid {Colors.BORDER_SLATE};
                 border-radius: 8px;
                 padding: 10px;
-                color: #0F172A;
-            }
-            QTextEdit:focus {
+                color: {Colors.TEXT_SLATE};
+            }}
+            QTextEdit:focus {{
                 border: 1.5px solid #0D5C46;
-            }
+            }}
         """)
-        self.txt_template.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
+        self.txt_template.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_VERTICAL)
         self.txt_template.textChanged.connect(self._on_template_text_changed)
         left_tpl_col.addWidget(self.txt_template)
 
@@ -505,7 +479,7 @@ class MessageManagementView(QWidget):
             card2,
         )
         lbl_vars.setFont(QFont("Inter", 8))
-        lbl_vars.setStyleSheet("color: #64748B; border: none;")
+        lbl_vars.setStyleSheet(f"color: {Colors.TEXT_SLATE_MUTED}; border: none;")
 
         self.lbl_byte_count = QLabel("84 / 90 바이트 (SMS 단문 발송)", card2)
         self.lbl_byte_count.setFont(QFont("Inter", 9, QFont.Weight.Bold))
@@ -533,7 +507,7 @@ class MessageManagementView(QWidget):
 
         lbl_c3_title = QLabel("3. 수동 테스트 발송", card3)
         lbl_c3_title.setFont(QFont("Inter", 12, QFont.Weight.Bold))
-        lbl_c3_title.setStyleSheet("color: #0F172A; border: none;")
+        lbl_c3_title.setStyleSheet(f"color: {Colors.TEXT_SLATE}; border: none;")
         c3_layout.addWidget(lbl_c3_title)
 
         test_row = QHBoxLayout()
@@ -550,7 +524,7 @@ class MessageManagementView(QWidget):
         self.btn_send_test.setCursor(Qt.PointingHandCursor)
         self.btn_send_test.setStyleSheet(f"""
             QPushButton {{
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
                 color: {Colors.PRIMARY};
                 border: 1.5px solid {Colors.PRIMARY};
                 border-radius: 6px;
@@ -560,13 +534,13 @@ class MessageManagementView(QWidget):
             }}
             QPushButton:hover {{
                 background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
+                color: {Colors.WHITE};
                 border: 1.5px solid {Colors.PRIMARY};
             }}
             QPushButton:disabled {{
                 background-color: #F8FAFC;
                 color: #94A3B8;
-                border-color: #E2E8F0;
+                border-color: {Colors.SLATE_HOVER};
             }}
         """)
         self.btn_send_test.clicked.connect(self.send_test_sms)
@@ -582,7 +556,7 @@ class MessageManagementView(QWidget):
             card3,
         )
         lbl_notice.setFont(QFont("Inter", 8))
-        lbl_notice.setStyleSheet("color: #64748B; border: none;")
+        lbl_notice.setStyleSheet(f"color: {Colors.TEXT_SLATE_MUTED}; border: none;")
         c3_layout.addWidget(lbl_notice)
 
         main_layout.addWidget(card3)
@@ -598,12 +572,12 @@ class MessageManagementView(QWidget):
     # -------------------------------------------------------------------------
     def _create_card(self, parent) -> QFrame:
         card = QFrame(parent)
-        card.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
+        card.setStyleSheet(f"""
+            QFrame {{
+                background-color: {Colors.WHITE};
                 border: 1px solid #DCE3DF;
                 border-radius: 12px;
-            }
+            }}
         """)
         return card
 
@@ -617,12 +591,12 @@ class MessageManagementView(QWidget):
     def _input_style(self) -> str:
         return f"""
             QLineEdit {{
-                background-color: #FFFFFF;
-                border: 1.5px solid #CBD5E1;
+                background-color: {Colors.WHITE};
+                border: 1.5px solid {Colors.BORDER_SLATE};
                 border-radius: 6px;
                 padding: 0 10px;
                 font-size: 13px;
-                color: #0F172A;
+                color: {Colors.TEXT_SLATE};
             }}
             QLineEdit:focus {{
                 border: 1.5px solid {Colors.PRIMARY};
@@ -633,7 +607,7 @@ class MessageManagementView(QWidget):
         return f"""
             QPushButton {{
                 background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
+                color: {Colors.WHITE};
                 border: none;
                 border-radius: 6px;
                 font-size: 13px;
@@ -648,10 +622,10 @@ class MessageManagementView(QWidget):
             }}
         """
 
-    def _secondary_btn_style(self, border_color="#CBD5E1", text_color="#1E293B") -> str:
+    def _secondary_btn_style(self, border_color=Colors.BORDER_SLATE, text_color="#1E293B") -> str:
         return f"""
             QPushButton {{
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
                 color: {text_color};
                 border: 1.5px solid {border_color};
                 border-radius: 6px;
@@ -660,11 +634,11 @@ class MessageManagementView(QWidget):
                 padding: 0 12px;
             }}
             QPushButton:hover {{
-                background-color: #F1F5F9;
+                background-color: {Colors.SLATE_BG};
             }}
             QPushButton:disabled {{
                 color: #94A3B8;
-                border-color: #E2E8F0;
+                border-color: {Colors.SLATE_HOVER};
             }}
         """
 
@@ -672,7 +646,7 @@ class MessageManagementView(QWidget):
         if active:
             return f"""
                 QLabel {{
-                    background-color: #ECFDF5;
+                    background-color: {Colors.SELECTED_BG_SOFT};
                     color: {Colors.PRIMARY};
                     border: 1px solid #A7F3D0;
                     border-radius: 6px;
@@ -681,16 +655,16 @@ class MessageManagementView(QWidget):
                     font-weight: bold;
                 }}
             """
-        return """
-            QLabel {
+        return f"""
+            QLabel {{
                 background-color: #F8FAFC;
-                color: #64748B;
-                border: 1px solid #CBD5E1;
+                color: {Colors.TEXT_SLATE_MUTED};
+                border: 1px solid {Colors.BORDER_SLATE};
                 border-radius: 6px;
                 padding: 0 10px;
                 font-size: 11px;
                 font-weight: bold;
-            }
+            }}
         """
 
     def _create_tab_button(self, text: str, key: str, parent) -> QPushButton:
@@ -700,21 +674,21 @@ class MessageManagementView(QWidget):
         btn.setCursor(Qt.PointingHandCursor)
         btn.setStyleSheet(f"""
             QPushButton {{
-                background-color: #F1F5F9;
+                background-color: {Colors.SLATE_BG};
                 color: #475569;
-                border: 1px solid #CBD5E1;
+                border: 1px solid {Colors.BORDER_SLATE};
                 border-radius: 6px;
                 padding: 0 11px;
                 font-size: 11.5px;
                 font-weight: bold;
             }}
             QPushButton:checked {{
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
                 color: {Colors.PRIMARY};
                 border: 1.5px solid {Colors.PRIMARY};
             }}
             QPushButton:hover:!checked {{
-                background-color: #E2E8F0;
+                background-color: {Colors.SLATE_HOVER};
             }}
         """)
         btn.clicked.connect(lambda: self._switch_template_tab(key))
@@ -899,7 +873,7 @@ class MessageManagementView(QWidget):
         api_secret = self.input_api_secret.text().strip()
         if not api_key or not api_secret:
             self.lbl_api_status.setText("API 연동 상태: 키 미입력")
-            self.lbl_api_status.setStyleSheet("color: #64748B; border: none;")
+            self.lbl_api_status.setStyleSheet(f"color: {Colors.TEXT_SLATE_MUTED}; border: none;")
             self.lbl_balance.setText("잔여 발송 포인트: API 키를 먼저 입력하세요")
             return
 
@@ -920,7 +894,7 @@ class MessageManagementView(QWidget):
             self.lbl_balance.setText(f"잔여 발송 포인트: {msg}")
         else:
             self.lbl_api_status.setText("API 연동 상태: 연결 확인 필요")
-            self.lbl_api_status.setStyleSheet("color: #DC2626; border: none;")
+            self.lbl_api_status.setStyleSheet(f"color: {Colors.DANGER_RED}; border: none;")
             self.lbl_balance.setText(f"잔여 발송 포인트: 조회 실패 ({msg})")
 
     def send_test_sms(self):

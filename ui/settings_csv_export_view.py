@@ -1,12 +1,12 @@
 import csv
 from datetime import datetime
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFrame, QFileDialog, QDialog
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
-from ui.theme import Colors
+from ui.theme import Colors, Styles
 from core.db_manager import DBManager
 
 
@@ -26,12 +26,12 @@ class CustomAlertDialog(QDialog):
 
         container = QFrame(self)
         container.setObjectName("alertContainer")
-        container.setStyleSheet("""
-            QFrame#alertContainer {
-                background-color: #FFFFFF;
-                border: 1px solid #D0D0D0;
+        container.setStyleSheet(f"""
+            QFrame#alertContainer {{
+                background-color: {Colors.WHITE};
+                border: 1px solid {Colors.BORDER_CARD};
                 border-radius: 12px;
-            }
+            }}
         """)
 
         card_layout = QVBoxLayout(container)
@@ -51,7 +51,7 @@ class CustomAlertDialog(QDialog):
         lbl_msg.setMinimumWidth(340)
         lbl_msg.setMaximumWidth(450)
         lbl_msg.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        lbl_msg.setStyleSheet("background: transparent; color: #333333; border: none; line-height: 150%;")
+        lbl_msg.setStyleSheet(f"background: transparent; color: {Colors.TEXT_DARK}; border: none; line-height: 150%;")
         card_layout.addWidget(lbl_msg)
 
         # 하단 확인 버튼
@@ -63,17 +63,7 @@ class CustomAlertDialog(QDialog):
         btn_ok.setFixedSize(100, 38)
         btn_ok.setFont(QFont("Inter", 11, QFont.Bold))
         btn_ok.setCursor(Qt.PointingHandCursor)
-        btn_ok.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        btn_ok.setStyleSheet(Styles.primary_btn(radius=8))
         btn_ok.clicked.connect(self.accept)
 
         btn_layout.addWidget(btn_ok)
@@ -101,11 +91,11 @@ class SettingsCsvExportView(QWidget):
 
         lbl_title = QLabel("데이터 CSV 파일 내보내기", self)
         lbl_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
-        lbl_title.setStyleSheet("color: #000000; border: none;")
+        lbl_title.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none;")
 
         lbl_sub = QLabel("시스템에 저장된 고객 정보, 동의 이력 및 매출 결제 내역을 MS Excel 호환 CSV 파일로 저장합니다.", self)
         lbl_sub.setFont(QFont("Inter", 11))
-        lbl_sub.setStyleSheet("color: #666666; border: none;")
+        lbl_sub.setStyleSheet(f"color: {Colors.TEXT_SUB}; border: none;")
 
         header_box.addWidget(lbl_title)
         header_box.addWidget(lbl_sub)
@@ -117,12 +107,12 @@ class SettingsCsvExportView(QWidget):
 
         # [카드 1] 고객 정보 및 동의 내역
         card_cust = QFrame(self)
-        card_cust.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border: 1px solid #D0D0D0;
+        card_cust.setStyleSheet(f"""
+            QFrame {{
+                background-color: {Colors.WHITE};
+                border: 1px solid {Colors.BORDER_CARD};
                 border-radius: 12px;
-            }
+            }}
         """)
         c_layout1 = QVBoxLayout(card_cust)
         c_layout1.setContentsMargins(25, 25, 25, 25)
@@ -146,17 +136,7 @@ class SettingsCsvExportView(QWidget):
         btn_exp_cust.setFixedHeight(46)
         btn_exp_cust.setFont(QFont("Inter", 12, QFont.Bold))
         btn_exp_cust.setCursor(Qt.PointingHandCursor)
-        btn_exp_cust.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        btn_exp_cust.setStyleSheet(Styles.primary_btn(radius=8))
         btn_exp_cust.clicked.connect(self.export_customers_csv)
 
         c_layout1.addWidget(lbl_c1_title)
@@ -165,12 +145,12 @@ class SettingsCsvExportView(QWidget):
 
         # [카드 2] 매출 및 결제 이력
         card_sales = QFrame(self)
-        card_sales.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border: 1px solid #D0D0D0;
+        card_sales.setStyleSheet(f"""
+            QFrame {{
+                background-color: {Colors.WHITE};
+                border: 1px solid {Colors.BORDER_CARD};
                 border-radius: 12px;
-            }
+            }}
         """)
         c_layout2 = QVBoxLayout(card_sales)
         c_layout2.setContentsMargins(25, 25, 25, 25)
@@ -194,17 +174,7 @@ class SettingsCsvExportView(QWidget):
         btn_exp_sales.setFixedHeight(46)
         btn_exp_sales.setFont(QFont("Inter", 12, QFont.Bold))
         btn_exp_sales.setCursor(Qt.PointingHandCursor)
-        btn_exp_sales.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        btn_exp_sales.setStyleSheet(Styles.primary_btn(radius=8))
         btn_exp_sales.clicked.connect(self.export_sales_csv)
 
         c_layout2.addWidget(lbl_c2_title)

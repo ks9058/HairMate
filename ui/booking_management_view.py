@@ -1,4 +1,3 @@
-import os
 import re
 import json
 from datetime import datetime, timedelta
@@ -10,72 +9,16 @@ from PySide6.QtWidgets import (
     QStackedWidget, QCompleter, QCalendarWidget
 )
 from PySide6.QtCore import Qt, QDate, Signal, QStringListModel, QPoint
-from PySide6.QtGui import QFont, QColor, QPainter, QPen, QPixmap, QPainterPath, QTextDocument
-from ui.theme import Colors
-from ui.customer_view import CustomAlertDialog
+from PySide6.QtGui import QFont
+from ui.theme import Colors, Styles
+from ui.common_widgets import (
+    CustomAlertDialog,
+    CustomConfirmDialog,
+    RoundedHeader,
+    format_korean_phone,
+    format_designer_label,
+)
 from core.db_manager import DBManager
-
-
-def format_korean_phone(raw_text: str) -> str:
-    """숫자만 추출하여 한국 전화번호 형식(010-1234-5678 등)으로 자동 하이픈 포맷팅"""
-    digits = re.sub(r"\D", "", raw_text or "")[:11]
-    if not digits:
-        return ""
-    if digits.startswith("02"):
-        if len(digits) <= 2:
-            return digits
-        elif len(digits) <= 5:
-            return f"{digits[:2]}-{digits[2:]}"
-        elif len(digits) <= 9:
-            return f"{digits[:2]}-{digits[2:5]}-{digits[5:]}"
-        else:
-            return f"{digits[:2]}-{digits[2:6]}-{digits[6:10]}"
-    else:
-        if len(digits) <= 3:
-            return digits
-        elif len(digits) <= 7:
-            return f"{digits[:3]}-{digits[3:]}"
-        elif len(digits) <= 10:
-            return f"{digits[:3]}-{digits[3:6]}-{digits[6:]}"
-        else:
-            return f"{digits[:3]}-{digits[3:7]}-{digits[7:11]}"
-
-
-def format_designer_label(name: str, position: str = "") -> str:
-    """디자이너 표기 통일: '이름 (직급)'"""
-    name_str = (name or "").strip()
-    pos_str = (position or "").strip()
-    return f"{name_str} ({pos_str})" if pos_str else name_str
-
-
-def get_resource_arrow_path(direction: str = "down") -> str:
-    """프로젝트 루트의 resources 폴더에 화살표 PNG를 생성하고 절대 경로 반환"""
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    res_dir = os.path.join(project_root, "resources")
-    os.makedirs(res_dir, exist_ok=True)
-
-    file_path = os.path.join(res_dir, f"arrow_{direction}.png")
-    if not os.path.exists(file_path):
-        pixmap = QPixmap(24, 24)
-        pixmap.fill(Qt.transparent)
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor("#444444"), 2)
-        pen.setCapStyle(Qt.RoundCap)
-        pen.setJoinStyle(Qt.RoundJoin)
-        painter.setPen(pen)
-
-        if direction == "down":
-            painter.drawLine(5, 9, 12, 16)
-            painter.drawLine(12, 16, 19, 9)
-        elif direction == "up":
-            painter.drawLine(5, 15, 12, 8)
-            painter.drawLine(12, 8, 19, 15)
-
-        painter.end()
-        pixmap.save(file_path, "PNG")
-
-    return file_path.replace("\\", "/")
 
 
 STATUS_STYLES = {
@@ -86,7 +29,7 @@ STATUS_STYLES = {
         "badge_fg": "#1D4ED8",
     },
     "방문완료": {
-        "card_bg": "#ECFDF5",
+        "card_bg": Colors.SELECTED_BG_SOFT,
         "card_border": "#6EE7B7",
         "badge_bg": "#D1FAE5",
         "badge_fg": "#047857",
@@ -95,313 +38,15 @@ STATUS_STYLES = {
         "card_bg": "#FEF2F2",
         "card_border": "#FCA5A5",
         "badge_bg": "#FEE2E2",
-        "badge_fg": "#B91C1C",
+        "badge_fg": Colors.DANGER_RED_HOVER,
     },
     "노쇼": {
-        "card_bg": "#F1F5F9",
-        "card_border": "#CBD5E1",
-        "badge_bg": "#E2E8F0",
+        "card_bg": Colors.SLATE_BG,
+        "card_border": Colors.BORDER_SLATE,
+        "badge_bg": Colors.SLATE_HOVER,
         "badge_fg": "#475569",
     },
 }
-
-SCROLLBAR_STYLE = """
-    QScrollBar:vertical {
-        border: none;
-        background: #EAEAEA;
-        width: 10px;
-        margin: 0px;
-        border-radius: 5px;
-    }
-    QScrollBar::handle:vertical {
-        background: #B0B0B0;
-        min-height: 25px;
-        border-radius: 5px;
-    }
-    QScrollBar::handle:vertical:hover {
-        background: #888888;
-    }
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-        background: none;
-        height: 0px;
-    }
-    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-        background: none;
-    }
-"""
-
-
-class RoundedTableHeader(QHeaderView):
-    """상단 양쪽 모서리만 라운드가 적용되고 하단은 일직선인 테이블 헤더 뷰 (틈새/흰색 비침 방지)"""
-
-    def __init__(self, orientation, parent=None):
-        super().__init__(orientation, parent)
-        self.setDefaultAlignment(Qt.AlignCenter)
-
-    def paintSection(self, painter, rect, logicalIndex):
-        painter.save()
-
-        r = 8.0
-        count = self.count()
-
-        # 이웃 컬럼 사이 하얀색 틈새 방지를 위해 마지막 컬럼을 제외하고 우측을 1px 확장
-        x = float(rect.x())
-        y = float(rect.y())
-        w = float(rect.width()) + (1.0 if logicalIndex < count - 1 else 0.0)
-        h = float(rect.height())
-
-        # 양 끝 둥근 모서리만 안티앨리어싱 적용, 중간 섹션은 끄고 그려서 선명하게 채움
-        if logicalIndex == 0 or logicalIndex == count - 1 or count == 1:
-            painter.setRenderHint(QPainter.Antialiasing, True)
-        else:
-            painter.setRenderHint(QPainter.Antialiasing, False)
-
-        path = QPainterPath()
-        if count == 1:
-            path.moveTo(x + r, y)
-            path.lineTo(x + w - r, y)
-            path.quadTo(x + w, y, x + w, y + r)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.lineTo(x, y + r)
-            path.quadTo(x, y, x + r, y)
-        elif logicalIndex == 0:
-            path.moveTo(x + r, y)
-            path.lineTo(x + w, y)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.lineTo(x, y + r)
-            path.quadTo(x, y, x + r, y)
-        elif logicalIndex == count - 1:
-            path.moveTo(x, y)
-            path.lineTo(x + w - r, y)
-            path.quadTo(x + w, y, x + w, y + r)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.closeSubpath()
-        else:
-            path.addRect(x, y, w, h)
-
-        painter.fillPath(path, QColor(Colors.PRIMARY))
-
-        text = self.model().headerData(logicalIndex, self.orientation(), Qt.DisplayRole)
-        if text:
-            doc = QTextDocument()
-            doc.setHtml(
-                f"<div style='color: #FFFFFF; font-weight: bold; font-size: 13px; text-align: center;'>{text}</div>"
-            )
-            doc.setTextWidth(rect.width())
-            y_offset = (rect.height() - doc.size().height()) / 2
-            painter.translate(rect.x(), rect.y() + y_offset)
-            doc.drawContents(painter)
-
-        painter.restore()
-
-
-def get_unified_combo_style() -> str:
-    arrow_down = get_resource_arrow_path("down")
-    return f"""
-        QComboBox {{
-            border: 1.5px solid #C0C0C0;
-            border-radius: 6px;
-            background-color: #FAFAFA;
-            color: #000000;
-            padding-left: 10px;
-            padding-right: 26px;
-            font-size: 12px;
-        }}
-        QComboBox:focus {{
-            border: 1.5px solid {Colors.PRIMARY};
-            background-color: #FFFFFF;
-        }}
-        QComboBox::drop-down {{
-            subcontrol-origin: border;
-            subcontrol-position: top right;
-            width: 24px;
-            border: none;
-            background: transparent;
-        }}
-        QComboBox::down-arrow {{
-            image: url("{arrow_down}");
-            width: 11px;
-            height: 11px;
-        }}
-        QComboBox QAbstractItemView {{
-            background-color: #FFFFFF;
-            color: #000000;
-            border: 1px solid #B0B0B0;
-            selection-background-color: #E8F5E9;
-            selection-color: #000000;
-        }}
-    """
-
-
-def get_calendar_widget_style() -> str:
-    return f"""
-        QCalendarWidget {{
-            background-color: #FFFFFF;
-            border: none;
-            border-radius: 6px;
-        }}
-        QCalendarWidget QWidget#qt_calendar_navigationbar {{
-            background-color: {Colors.PRIMARY};
-            min-height: 40px;
-            border-top-left-radius: 8px;
-            border-top-right-radius: 8px;
-            border-bottom-left-radius: 0px;
-            border-bottom-right-radius: 0px;
-        }}
-        QCalendarWidget QToolButton {{
-            color: #FFFFFF;
-            font-size: 13px;
-            font-weight: bold;
-            background-color: transparent;
-            border: none;
-            margin: 2px;
-            padding: 4px 6px;
-        }}
-        QCalendarWidget QToolButton#qt_calendar_monthbutton,
-        QCalendarWidget QToolButton#qt_calendar_yearbutton {{
-            padding-right: 18px;
-        }}
-        QCalendarWidget QToolButton#qt_calendar_monthbutton::menu-indicator,
-        QCalendarWidget QToolButton#qt_calendar_yearbutton::menu-indicator {{
-            subcontrol-origin: padding;
-            subcontrol-position: center right;
-            right: 4px;
-            top: 0px;
-        }}
-        QCalendarWidget QToolButton:hover {{
-            background-color: {Colors.PRIMARY_HOVER};
-            border-radius: 4px;
-        }}
-        QCalendarWidget QMenu {{
-            background-color: #FFFFFF;
-            color: #000000;
-            font-size: 12px;
-            border: 1px solid #B0B0B0;
-        }}
-        QCalendarWidget QMenu::item {{
-            padding: 6px 20px;
-            color: #000000;
-        }}
-        QCalendarWidget QMenu::item:selected {{
-            background-color: #555555;
-            color: #FFFFFF;
-            font-weight: bold;
-        }}
-        QCalendarWidget QSpinBox {{
-            color: #FFFFFF;
-            background-color: transparent;
-            font-weight: bold;
-            font-size: 13px;
-            selection-background-color: {Colors.PRIMARY_HOVER};
-            selection-color: #FFFFFF;
-        }}
-        QCalendarWidget QAbstractItemView:enabled {{
-            color: #000000;
-            background-color: #FFFFFF;
-            selection-background-color: #4B5563;
-            selection-color: #FFFFFF;
-            font-size: 12px;
-            font-weight: bold;
-            outline: none;
-        }}
-        QCalendarWidget QAbstractItemView::item:selected {{
-            background-color: #4B5563;
-            color: #FFFFFF;
-            border-radius: 4px;
-        }}
-        QCalendarWidget QAbstractItemView::item:hover {{
-            background-color: #E5E7EB;
-            color: #111827;
-        }}
-        QCalendarWidget QWidget#qt_calendar_calendarview {{
-            background-color: #FFFFFF;
-            border-top-left-radius: 0px;
-            border-top-right-radius: 0px;
-            border-bottom-left-radius: 6px;
-            border-bottom-right-radius: 6px;
-        }}
-    """
-
-
-def get_unified_date_style() -> str:
-    arrow_down = get_resource_arrow_path("down")
-    return f"""
-        QDateEdit {{
-            border: 1.5px solid #C0C0C0;
-            border-radius: 6px;
-            background-color: #FAFAFA;
-            color: #000000;
-            padding-left: 8px;
-            padding-right: 24px;
-            font-size: 12px;
-        }}
-        QDateEdit:focus {{
-            border: 1.5px solid {Colors.PRIMARY};
-            background-color: #FFFFFF;
-        }}
-        QDateEdit::drop-down {{
-            subcontrol-origin: border;
-            subcontrol-position: top right;
-            width: 24px;
-            border: none;
-            background: transparent;
-        }}
-        QDateEdit::down-arrow {{
-            image: url("{arrow_down}");
-            width: 10px;
-            height: 10px;
-        }}
-        {get_calendar_widget_style()}
-    """
-
-
-def get_unified_spin_style() -> str:
-    arrow_up = get_resource_arrow_path("up")
-    arrow_down = get_resource_arrow_path("down")
-    return f"""
-        QSpinBox {{
-            border: 1.5px solid #C0C0C0;
-            border-radius: 6px;
-            background-color: #FAFAFA;
-            color: #000000;
-            padding-left: 6px;
-            padding-right: 20px;
-            font-size: 12px;
-        }}
-        QSpinBox:focus {{
-            border: 1.5px solid {Colors.PRIMARY};
-            background-color: #FFFFFF;
-        }}
-        QSpinBox::up-button {{
-            subcontrol-origin: border;
-            subcontrol-position: top right;
-            width: 20px;
-            height: 17px;
-            border: none;
-            background: transparent;
-        }}
-        QSpinBox::up-arrow {{
-            image: url("{arrow_up}");
-            width: 10px;
-            height: 10px;
-        }}
-        QSpinBox::down-button {{
-            subcontrol-origin: border;
-            subcontrol-position: bottom right;
-            width: 20px;
-            height: 17px;
-            border: none;
-            background: transparent;
-        }}
-        QSpinBox::down-arrow {{
-            image: url("{arrow_down}");
-            width: 10px;
-            height: 10px;
-        }}
-    """
 
 
 class DatePickerPopup(QDialog):
@@ -419,12 +64,12 @@ class DatePickerPopup(QDialog):
 
         frame = QFrame(self)
         frame.setObjectName("CalPopupFrame")
-        frame.setStyleSheet("""
-            QFrame#CalPopupFrame {
-                background-color: #FFFFFF;
+        frame.setStyleSheet(f"""
+            QFrame#CalPopupFrame {{
+                background-color: {Colors.WHITE};
                 border: 1.5px solid #94A3B8;
                 border-radius: 8px;
-            }
+            }}
         """)
         f_layout = QVBoxLayout(frame)
         f_layout.setContentsMargins(0, 0, 0, 0)
@@ -434,7 +79,7 @@ class DatePickerPopup(QDialog):
         self.calendar.setSelectedDate(current_date)
         self.calendar.setNavigationBarVisible(True)
         self.calendar.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
-        self.calendar.setStyleSheet(get_calendar_widget_style())
+        self.calendar.setStyleSheet(Styles.calendar_widget())
         self.calendar.clicked.connect(self._on_clicked)
 
         f_layout.addWidget(self.calendar)
@@ -443,90 +88,6 @@ class DatePickerPopup(QDialog):
     def _on_clicked(self, qdate: QDate):
         self.date_selected.emit(qdate)
         self.accept()
-
-
-class ConfirmActionDialog(QDialog):
-    """예약 중복/삭제 확인용 커스텀 모달"""
-
-    def __init__(self, title: str, message: str, confirm_text: str = "확인",
-                 danger: bool = False, parent=None):
-        super().__init__(parent)
-        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(410, 230)
-
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(6, 6, 6, 6)
-
-        box = QFrame(self)
-        box.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1.5px solid #C0C0C0;
-            }
-        """)
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(24, 22, 24, 20)
-        layout.setSpacing(14)
-
-        lbl_title = QLabel(title, box)
-        lbl_title.setFont(QFont("Inter", 14, QFont.Weight.Bold))
-        lbl_title.setAlignment(Qt.AlignCenter)
-        lbl_title.setStyleSheet("border: none; color: #0F172A;")
-        layout.addWidget(lbl_title)
-
-        lbl_msg = QLabel(message, box)
-        lbl_msg.setFont(QFont("Inter", 11))
-        lbl_msg.setWordWrap(True)
-        lbl_msg.setAlignment(Qt.AlignCenter)
-        lbl_msg.setStyleSheet("border: none; color: #334155;")
-        layout.addWidget(lbl_msg, 1)
-
-        btn_row = QHBoxLayout()
-        btn_row.setSpacing(10)
-
-        btn_cancel = QPushButton("취소", box)
-        btn_cancel.setFixedHeight(38)
-        btn_cancel.setCursor(Qt.PointingHandCursor)
-        btn_cancel.setFont(QFont("Inter", 11, QFont.Weight.Bold))
-        btn_cancel.setStyleSheet("""
-            QPushButton {
-                background-color: #F1F5F9;
-                color: #334155;
-                border: 1px solid #CBD5E1;
-                border-radius: 8px;
-            }
-            QPushButton:hover {
-                background-color: #E2E8F0;
-            }
-        """)
-        btn_cancel.clicked.connect(self.reject)
-
-        confirm_bg = "#DC2626" if danger else Colors.PRIMARY
-        confirm_hover = "#B91C1C" if danger else Colors.PRIMARY_HOVER
-        btn_ok = QPushButton(confirm_text, box)
-        btn_ok.setFixedHeight(38)
-        btn_ok.setCursor(Qt.PointingHandCursor)
-        btn_ok.setFont(QFont("Inter", 11, QFont.Weight.Bold))
-        btn_ok.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {confirm_bg};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {confirm_hover};
-            }}
-        """)
-        btn_ok.clicked.connect(self.accept)
-
-        btn_row.addWidget(btn_cancel, 1)
-        btn_row.addWidget(btn_ok, 1)
-        layout.addLayout(btn_row)
-
-        outer.addWidget(box)
 
 
 class ReservationFormDialog(QDialog):
@@ -581,12 +142,12 @@ class ReservationFormDialog(QDialog):
         outer.setContentsMargins(6, 6, 6, 6)
 
         container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
+        container.setStyleSheet(f"""
+            QFrame {{
+                background-color: {Colors.WHITE};
                 border-radius: 14px;
-                border: 1.5px solid #CBD5E1;
-            }
+                border: 1.5px solid {Colors.BORDER_SLATE};
+            }}
         """)
         layout = QVBoxLayout(container)
         layout.setContentsMargins(24, 18, 24, 20)
@@ -596,12 +157,12 @@ class ReservationFormDialog(QDialog):
         header_bar = QFrame(container)
         header_bar.setFixedHeight(36)
         header_bar.setCursor(Qt.OpenHandCursor)
-        header_bar.setStyleSheet("""
-            QFrame {
+        header_bar.setStyleSheet(f"""
+            QFrame {{
                 background-color: #F8FAFC;
-                border: 1px solid #E2E8F0;
+                border: 1px solid {Colors.SLATE_HOVER};
                 border-radius: 8px;
-            }
+            }}
         """)
         header_row = QHBoxLayout(header_bar)
         header_row.setContentsMargins(12, 0, 8, 0)
@@ -609,7 +170,7 @@ class ReservationFormDialog(QDialog):
         title_text = "예약 상세 / 수정" if self.is_edit else "예약 등록"
         lbl_title = QLabel(title_text, header_bar)
         lbl_title.setFont(QFont("Inter", 14, QFont.Weight.Bold))
-        lbl_title.setStyleSheet("color: #0F172A; border: none; background: transparent;")
+        lbl_title.setStyleSheet(f"color: {Colors.TEXT_SLATE}; border: none; background: transparent;")
 
         lbl_drag_hint = QLabel("⠿ 드래그 이동", header_bar)
         lbl_drag_hint.setFont(QFont("Inter", 9))
@@ -618,17 +179,17 @@ class ReservationFormDialog(QDialog):
         btn_close = QPushButton("✕", header_bar)
         btn_close.setFixedSize(26, 26)
         btn_close.setCursor(Qt.PointingHandCursor)
-        btn_close.setStyleSheet("""
-            QPushButton {
+        btn_close.setStyleSheet(f"""
+            QPushButton {{
                 background: transparent;
-                color: #64748B;
+                color: {Colors.TEXT_SLATE_MUTED};
                 border: none;
                 font-size: 14px;
                 font-weight: bold;
-            }
-            QPushButton:hover {
-                color: #0F172A;
-            }
+            }}
+            QPushButton:hover {{
+                color: {Colors.TEXT_SLATE};
+            }}
         """)
         btn_close.clicked.connect(self.reject)
 
@@ -648,7 +209,7 @@ class ReservationFormDialog(QDialog):
         self.btn_toggle_guest.setCursor(Qt.PointingHandCursor)
         self.btn_toggle_guest.setStyleSheet(f"""
             QPushButton {{
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
                 color: {Colors.PRIMARY};
                 border: 1.5px solid {Colors.PRIMARY};
                 border-radius: 6px;
@@ -658,7 +219,7 @@ class ReservationFormDialog(QDialog):
             }}
             QPushButton:checked {{
                 background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
+                color: {Colors.WHITE};
             }}
         """)
         self.btn_toggle_guest.toggled.connect(self._on_toggle_guest_mode)
@@ -698,7 +259,7 @@ class ReservationFormDialog(QDialog):
 
         self.lbl_selected_cust_info = QLabel("등록 고객을 선택하거나 우측 버튼으로 미등록 고객을 입력하세요.", self.existing_cust_box)
         self.lbl_selected_cust_info.setFont(QFont("Inter", 9))
-        self.lbl_selected_cust_info.setStyleSheet("color: #64748B; border: none;")
+        self.lbl_selected_cust_info.setStyleSheet(f"color: {Colors.TEXT_SLATE_MUTED}; border: none;")
 
         ec_layout.addWidget(self.input_customer_search)
         ec_layout.addWidget(self.lbl_selected_cust_info)
@@ -733,7 +294,7 @@ class ReservationFormDialog(QDialog):
         layout.addWidget(self._section_label("담당 디자이너", container))
         self.combo_designer = QComboBox(container)
         self.combo_designer.setFixedHeight(38)
-        self.combo_designer.setStyleSheet(get_unified_combo_style())
+        self.combo_designer.setStyleSheet(Styles.combo_box())
         for d in self.designers:
             label = format_designer_label(d.get("name", ""), d.get("position", ""))
             self.combo_designer.addItem(label, d["id"])
@@ -749,7 +310,7 @@ class ReservationFormDialog(QDialog):
         svc_row.setSpacing(8)
         self.combo_service = QComboBox(container)
         self.combo_service.setFixedHeight(38)
-        self.combo_service.setStyleSheet(get_unified_combo_style())
+        self.combo_service.setStyleSheet(Styles.combo_box())
         for s in self.services:
             self.combo_service.addItem(
                 f"[{s['category_name']}] {s['name']} ({s['duration_minutes']}분)",
@@ -762,7 +323,7 @@ class ReservationFormDialog(QDialog):
         btn_add_svc.setStyleSheet(f"""
             QPushButton {{
                 background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
+                color: {Colors.WHITE};
                 border: none;
                 border-radius: 6px;
                 font-size: 12px;
@@ -777,18 +338,18 @@ class ReservationFormDialog(QDialog):
         btn_clear_svc = QPushButton("초기화", container)
         btn_clear_svc.setFixedSize(58, 38)
         btn_clear_svc.setCursor(Qt.PointingHandCursor)
-        btn_clear_svc.setStyleSheet("""
-            QPushButton {
-                background-color: #F1F5F9;
+        btn_clear_svc.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.SLATE_BG};
                 color: #475569;
-                border: 1px solid #CBD5E1;
+                border: 1px solid {Colors.BORDER_SLATE};
                 border-radius: 6px;
                 font-size: 11px;
                 font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #E2E8F0;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {Colors.SLATE_HOVER};
+            }}
         """)
         btn_clear_svc.clicked.connect(self._clear_selected_services)
 
@@ -813,14 +374,14 @@ class ReservationFormDialog(QDialog):
         self.date_edit.setCalendarPopup(True)
         self.date_edit.setDate(default_date or QDate.currentDate())
         self.date_edit.setFixedHeight(38)
-        self.date_edit.setStyleSheet(get_unified_date_style())
+        self.date_edit.setStyleSheet(Styles.date_edit())
         cal = self.date_edit.calendarWidget()
         if cal:
             cal.setNavigationBarVisible(True)
 
         self.combo_time = QComboBox(container)
         self.combo_time.setFixedSize(108, 38)
-        self.combo_time.setStyleSheet(get_unified_combo_style())
+        self.combo_time.setStyleSheet(Styles.combo_box())
         for h in range(9, 22):
             for m in (0, 30):
                 self.combo_time.addItem(f"{h:02d}:{m:02d}")
@@ -839,7 +400,7 @@ class ReservationFormDialog(QDialog):
         self.spin_duration.setSuffix("분")
         self.spin_duration.setAlignment(Qt.AlignCenter)
         self.spin_duration.setFixedSize(92, 38)
-        self.spin_duration.setStyleSheet(get_unified_spin_style())
+        self.spin_duration.setStyleSheet(Styles.spin_box(font_size="12px"))
 
         dt_row.addWidget(self.date_edit, 1)
         dt_row.addWidget(self.combo_time)
@@ -864,14 +425,14 @@ class ReservationFormDialog(QDialog):
                 QPushButton {{
                     background-color: #F8FAFC;
                     color: #475569;
-                    border: 1px solid #CBD5E1;
+                    border: 1px solid {Colors.BORDER_SLATE};
                     border-radius: 6px;
                     font-size: 12px;
                     font-weight: bold;
                 }}
                 QPushButton:checked {{
                     background-color: {Colors.PRIMARY};
-                    color: #FFFFFF;
+                    color: {Colors.WHITE};
                     border: 1.5px solid {Colors.PRIMARY};
                 }}
             """)
@@ -888,20 +449,20 @@ class ReservationFormDialog(QDialog):
         self.txt_memo.setFixedHeight(72)
         self.txt_memo.setStyleSheet(f"""
             QTextEdit {{
-                background-color: #FAFAFA;
-                border: 1.5px solid #C0C0C0;
+                background-color: {Colors.INPUT_BG};
+                border: 1.5px solid {Colors.BORDER_INPUT};
                 border-radius: 8px;
                 padding: 8px;
                 font-size: 12px;
-                color: #0F172A;
+                color: {Colors.TEXT_SLATE};
             }}
             QTextEdit:focus {{
                 border: 1.5px solid {Colors.PRIMARY};
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
             }}
-            {SCROLLBAR_STYLE}
+            {Styles.SCROLLBAR_VERTICAL}
         """)
-        self.txt_memo.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
+        self.txt_memo.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_VERTICAL)
         layout.addWidget(self.txt_memo)
 
         # 하단 액션 버튼 바
@@ -912,18 +473,18 @@ class ReservationFormDialog(QDialog):
             btn_delete = QPushButton("삭제", container)
             btn_delete.setFixedSize(76, 40)
             btn_delete.setCursor(Qt.PointingHandCursor)
-            btn_delete.setStyleSheet("""
-                QPushButton {
+            btn_delete.setStyleSheet(f"""
+                QPushButton {{
                     background-color: #FEF2F2;
-                    color: #DC2626;
+                    color: {Colors.DANGER_RED};
                     border: 1.5px solid #FCA5A5;
                     border-radius: 8px;
                     font-size: 12px;
                     font-weight: bold;
-                }
-                QPushButton:hover {
+                }}
+                QPushButton:hover {{
                     background-color: #FEE2E2;
-                }
+                }}
             """)
             btn_delete.clicked.connect(self._on_delete_clicked)
             footer_row.addWidget(btn_delete)
@@ -933,18 +494,18 @@ class ReservationFormDialog(QDialog):
         btn_cancel = QPushButton("취소", container)
         btn_cancel.setFixedSize(90, 40)
         btn_cancel.setCursor(Qt.PointingHandCursor)
-        btn_cancel.setStyleSheet("""
-            QPushButton {
-                background-color: #F1F5F9;
+        btn_cancel.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.SLATE_BG};
                 color: #334155;
-                border: 1px solid #CBD5E1;
+                border: 1px solid {Colors.BORDER_SLATE};
                 border-radius: 8px;
                 font-size: 12px;
                 font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #E2E8F0;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {Colors.SLATE_HOVER};
+            }}
         """)
         btn_cancel.clicked.connect(self.reject)
 
@@ -954,7 +515,7 @@ class ReservationFormDialog(QDialog):
         btn_save.setStyleSheet(f"""
             QPushButton {{
                 background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
+                color: {Colors.WHITE};
                 border: none;
                 border-radius: 8px;
                 font-size: 13px;
@@ -981,16 +542,16 @@ class ReservationFormDialog(QDialog):
     def _input_style(self) -> str:
         return f"""
             QLineEdit {{
-                background-color: #FAFAFA;
-                border: 1.5px solid #C0C0C0;
+                background-color: {Colors.INPUT_BG};
+                border: 1.5px solid {Colors.BORDER_INPUT};
                 border-radius: 6px;
                 padding: 0 10px;
                 font-size: 12.5px;
-                color: #0F172A;
+                color: {Colors.TEXT_SLATE};
             }}
             QLineEdit:focus {{
                 border: 1.5px solid {Colors.PRIMARY};
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
             }}
         """
 
@@ -1033,7 +594,7 @@ class ReservationFormDialog(QDialog):
         else:
             self.selected_customer_id = None
             self.lbl_selected_cust_info.setText("목록에서 등록 고객을 선택하거나 입력 후 Enter를 누르세요.")
-            self.lbl_selected_cust_info.setStyleSheet("color: #64748B; border: none;")
+            self.lbl_selected_cust_info.setStyleSheet(f"color: {Colors.TEXT_SLATE_MUTED}; border: none;")
 
     def _on_customer_search_enter(self):
         """고객 검색창에서 Enter 키 입력 시 일치하는 첫 번째 고객 즉시 적용"""
@@ -1071,7 +632,7 @@ class ReservationFormDialog(QDialog):
                 popup.hide()
         else:
             self.lbl_selected_cust_info.setText("일치하는 등록 고객이 없습니다. [+ 미등록 고객 입력]을 눌러 주세요.")
-            self.lbl_selected_cust_info.setStyleSheet("color: #DC2626; font-weight: bold; border: none;")
+            self.lbl_selected_cust_info.setStyleSheet(f"color: {Colors.DANGER_RED}; font-weight: bold; border: none;")
 
     def _add_selected_service(self):
         svc = self.combo_service.currentData()
@@ -1183,12 +744,15 @@ class ReservationFormDialog(QDialog):
                 exclude_id=exclude_id,
             )
             if has_conflict:
-                warn_dlg = ConfirmActionDialog(
+                warn_dlg = CustomConfirmDialog(
                     "일정 중복 경고",
                     f"{conflict_msg}\n그래도 이 시간대에 예약을 저장하시겠습니까?",
-                    confirm_text="중복 무시하고 저장",
-                    danger=True,
                     parent=self,
+                    confirm_text="중복 무시하고 저장",
+                    width=410,
+                    height=230,
+                    show_title=True,
+                    danger=True,
                 )
                 if warn_dlg.exec() != QDialog.Accepted:
                     return
@@ -1227,12 +791,15 @@ class ReservationFormDialog(QDialog):
             CustomAlertDialog("저장 오류", msg, self).exec()
 
     def _on_delete_clicked(self):
-        confirm = ConfirmActionDialog(
+        confirm = CustomConfirmDialog(
             "예약 삭제 확인",
             "선택한 예약 일정을 정말로 삭제하시겠습니까?",
-            confirm_text="삭제",
-            danger=True,
             parent=self,
+            confirm_text="삭제",
+            width=410,
+            height=230,
+            show_title=True,
+            danger=True,
         )
         if confirm.exec() == QDialog.Accepted:
             if self.db_manager.delete_reservation(self.reservation["id"]):
@@ -1292,7 +859,7 @@ class ReservationCardWidget(QFrame):
         if is_compact:
             line1 = QLabel(f"{time_range}  |  {cust_line}", self)
             line1.setFont(QFont("Inter", 10, QFont.Weight.Bold))
-            line1.setStyleSheet("color: #0F172A; background: transparent; border: none;")
+            line1.setStyleSheet(f"color: {Colors.TEXT_SLATE}; background: transparent; border: none;")
 
             line2 = QLabel(f"{svc_txt} · {des_txt}", self)
             line2.setFont(QFont("Inter", 9))
@@ -1303,7 +870,7 @@ class ReservationCardWidget(QFrame):
         else:
             lbl_time = QLabel(time_range, self)
             lbl_time.setFont(QFont("Inter", 10, QFont.Weight.Bold))
-            lbl_time.setStyleSheet("color: #0F172A; background: transparent; border: none;")
+            lbl_time.setStyleSheet(f"color: {Colors.TEXT_SLATE}; background: transparent; border: none;")
 
             lbl_cust = QLabel(cust_line, self)
             lbl_cust.setFont(QFont("Inter", 10, QFont.Weight.Bold))
@@ -1315,7 +882,7 @@ class ReservationCardWidget(QFrame):
 
             lbl_des = QLabel(des_txt, self)
             lbl_des.setFont(QFont("Inter", 9))
-            lbl_des.setStyleSheet("color: #64748B; background: transparent; border: none;")
+            lbl_des.setStyleSheet(f"color: {Colors.TEXT_SLATE_MUTED}; background: transparent; border: none;")
 
             left_col.addWidget(lbl_time)
             left_col.addWidget(lbl_cust)
@@ -1350,7 +917,7 @@ class ReservationCardWidget(QFrame):
             btn_checkout.setCursor(Qt.PointingHandCursor)
             btn_checkout.setStyleSheet(f"""
                 QPushButton {{
-                    background-color: #FFFFFF;
+                    background-color: {Colors.WHITE};
                     color: {Colors.PRIMARY};
                     border: 1.5px solid {Colors.PRIMARY};
                     border-radius: 4px;
@@ -1359,7 +926,7 @@ class ReservationCardWidget(QFrame):
                 }}
                 QPushButton:hover {{
                     background-color: {Colors.PRIMARY};
-                    color: #FFFFFF;
+                    color: {Colors.WHITE};
                 }}
             """)
             btn_checkout.clicked.connect(lambda: self.on_checkout_cb(self.reservation))
@@ -1422,18 +989,18 @@ class BookingManagementView(QWidget):
         self.btn_date_display.setCursor(Qt.PointingHandCursor)
         self.btn_date_display.setToolTip("클릭하여 달력에서 원하는 날짜로 바로 이동")
         self.btn_date_display.setFont(QFont("Inter", 12, QFont.Weight.Bold))
-        self.btn_date_display.setStyleSheet("""
-            QPushButton {
-                background-color: #FFFFFF;
-                color: #0F172A;
-                border: 1px solid #CBD5E1;
+        self.btn_date_display.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.WHITE};
+                color: {Colors.TEXT_SLATE};
+                border: 1px solid {Colors.BORDER_SLATE};
                 border-radius: 6px;
                 padding: 0 12px;
-            }
-            QPushButton:hover {
+            }}
+            QPushButton:hover {{
                 border: 1.5px solid #0D5C46;
                 color: #0D5C46;
-            }
+            }}
         """)
         self.btn_date_display.clicked.connect(self._open_date_picker_popup)
 
@@ -1446,18 +1013,18 @@ class BookingManagementView(QWidget):
         btn_today = QPushButton("오늘", self)
         btn_today.setFixedSize(50, 36)
         btn_today.setCursor(Qt.PointingHandCursor)
-        btn_today.setStyleSheet("""
-            QPushButton {
-                background-color: #FFFFFF;
+        btn_today.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.WHITE};
                 color: #334155;
-                border: 1px solid #CBD5E1;
+                border: 1px solid {Colors.BORDER_SLATE};
                 border-radius: 6px;
                 font-size: 12px;
                 font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #F1F5F9;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {Colors.SLATE_BG};
+            }}
         """)
         btn_today.clicked.connect(self._go_today)
 
@@ -1469,11 +1036,11 @@ class BookingManagementView(QWidget):
 
         seg_box = QFrame(self)
         seg_box.setFixedHeight(36)
-        seg_box.setStyleSheet("""
-            QFrame {
-                background-color: #E2E8F0;
+        seg_box.setStyleSheet(f"""
+            QFrame {{
+                background-color: {Colors.SLATE_HOVER};
                 border-radius: 8px;
-            }
+            }}
         """)
         seg_layout = QHBoxLayout(seg_box)
         seg_layout.setContentsMargins(3, 3, 3, 3)
@@ -1495,12 +1062,12 @@ class BookingManagementView(QWidget):
 
         self.combo_filter_designer = QComboBox(self)
         self.combo_filter_designer.setFixedSize(195, 36)
-        self.combo_filter_designer.setStyleSheet(get_unified_combo_style())
+        self.combo_filter_designer.setStyleSheet(Styles.combo_box())
         self.combo_filter_designer.currentIndexChanged.connect(self.refresh_reservations)
 
         self.combo_filter_status = QComboBox(self)
         self.combo_filter_status.setFixedSize(135, 36)
-        self.combo_filter_status.setStyleSheet(get_unified_combo_style())
+        self.combo_filter_status.setStyleSheet(Styles.combo_box())
         self.combo_filter_status.addItem("상태: 전체", "all")
         for st in ["예약완료", "방문완료", "취소", "노쇼"]:
             self.combo_filter_status.addItem(st, st)
@@ -1512,12 +1079,12 @@ class BookingManagementView(QWidget):
         self.txt_search.setFixedSize(160, 36)
         self.txt_search.setStyleSheet(f"""
             QLineEdit {{
-                background-color: #FFFFFF;
-                border: 1.5px solid #C0C0C0;
+                background-color: {Colors.WHITE};
+                border: 1.5px solid {Colors.BORDER_INPUT};
                 border-radius: 6px;
                 padding: 0 10px;
                 font-size: 12px;
-                color: #0F172A;
+                color: {Colors.TEXT_SLATE};
             }}
             QLineEdit:focus {{
                 border: 1.5px solid {Colors.PRIMARY};
@@ -1529,17 +1096,7 @@ class BookingManagementView(QWidget):
         btn_new_booking.setFixedSize(132, 36)
         btn_new_booking.setCursor(Qt.PointingHandCursor)
         btn_new_booking.setFont(QFont("Inter", 11, QFont.Weight.Bold))
-        btn_new_booking.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        btn_new_booking.setStyleSheet(Styles.primary_btn(radius=8))
         btn_new_booking.clicked.connect(lambda: self.open_reservation_dialog())
 
         top_bar.addWidget(self.combo_filter_designer)
@@ -1556,7 +1113,7 @@ class BookingManagementView(QWidget):
         # [0] 일간 타임테이블 컨테이너
         daily_outer_frame = QFrame(self)
         daily_outer_frame.setObjectName("DailyOuterFrame")
-        daily_outer_frame.setStyleSheet("QFrame#DailyOuterFrame { background-color: #DCDCDC; border-radius: 10px; }")
+        daily_outer_frame.setStyleSheet(f"QFrame#DailyOuterFrame {{ {Styles.PANEL_OUTER} }}")
         daily_outer_frame.setAttribute(Qt.WA_StyledBackground, True)
         daily_frame_layout = QVBoxLayout(daily_outer_frame)
         daily_frame_layout.setContentsMargins(8, 8, 8, 8)
@@ -1594,17 +1151,17 @@ class BookingManagementView(QWidget):
         self.daily_scroll = QScrollArea(self.daily_container)
         self.daily_scroll.setWidgetResizable(True)
         self.daily_scroll.setFrameShape(QFrame.NoFrame)
-        self.daily_scroll.setStyleSheet("""
-            QScrollArea {
-                background-color: #FFFFFF;
+        self.daily_scroll.setStyleSheet(f"""
+            QScrollArea {{
+                background-color: {Colors.WHITE};
                 border: none;
                 border-top-left-radius: 0px;
                 border-top-right-radius: 0px;
                 border-bottom-left-radius: 8px;
                 border-bottom-right-radius: 8px;
-            }
+            }}
         """)
-        self.daily_scroll.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
+        self.daily_scroll.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_VERTICAL)
         daily_outer.addWidget(self.daily_scroll, 1)
 
         daily_frame_layout.addWidget(self.daily_container)
@@ -1613,7 +1170,7 @@ class BookingManagementView(QWidget):
         # [1] 리스트 보기 테이블
         list_outer = QFrame(self)
         list_outer.setObjectName("ListOuter")
-        list_outer.setStyleSheet("QFrame#ListOuter { background-color: #DCDCDC; border-radius: 10px; }")
+        list_outer.setStyleSheet(f"QFrame#ListOuter {{ {Styles.PANEL_OUTER} }}")
         list_outer.setAttribute(Qt.WA_StyledBackground, True)
         list_o_layout = QVBoxLayout(list_outer)
         list_o_layout.setContentsMargins(8, 8, 8, 8)
@@ -1639,18 +1196,18 @@ class BookingManagementView(QWidget):
     # 스타일 & 위젯 생성 헬퍼
     # -------------------------------------------------------------------------
     def _nav_btn_style(self) -> str:
-        return """
-            QPushButton {
-                background-color: #FFFFFF;
+        return f"""
+            QPushButton {{
+                background-color: {Colors.WHITE};
                 color: #334155;
-                border: 1px solid #CBD5E1;
+                border: 1px solid {Colors.BORDER_SLATE};
                 border-radius: 6px;
                 font-size: 15px;
                 font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #F1F5F9;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {Colors.SLATE_BG};
+            }}
         """
 
     def _create_mode_btn(self, text: str, mode_key: str, min_w: int, parent) -> QPushButton:
@@ -1671,17 +1228,17 @@ class BookingManagementView(QWidget):
             }}
             QPushButton:checked {{
                 background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
+                color: {Colors.WHITE};
             }}
             QPushButton:hover:!checked {{
-                color: #0F172A;
+                color: {Colors.TEXT_SLATE};
             }}
         """)
         btn.clicked.connect(lambda: self._switch_view_mode(mode_key))
         return btn
 
     def _style_table(self, table: QTableWidget):
-        custom_header = RoundedTableHeader(Qt.Horizontal, table)
+        custom_header = RoundedHeader(Qt.Horizontal, table, fix_seam=True)
         custom_header.setFixedHeight(40)
         table.setHorizontalHeader(custom_header)
 
@@ -1692,28 +1249,28 @@ class BookingManagementView(QWidget):
         table.setShowGrid(False)
         table.setFocusPolicy(Qt.NoFocus)
         table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        table.setStyleSheet("""
-            QTableWidget {
-                background-color: #FFFFFF;
+        table.setStyleSheet(f"""
+            QTableWidget {{
+                background-color: {Colors.WHITE};
                 border: none;
                 border-top-left-radius: 8px;
                 border-top-right-radius: 8px;
                 border-bottom-left-radius: 6px;
                 border-bottom-right-radius: 6px;
                 font-size: 13px;
-                color: #000000;
+                color: {Colors.TEXT_MAIN};
                 outline: none;
-            }
-            QTableWidget::item {
-                border-bottom: 1px solid #E0E0E0;
+            }}
+            QTableWidget::item {{
+                border-bottom: 1px solid {Colors.BORDER_LIGHT};
                 padding: 6px 8px;
-            }
-            QTableWidget::item:selected {
-                background-color: #E8F5E9;
-                color: #000000;
-            }
+            }}
+            QTableWidget::item:selected {{
+                background-color: {Colors.SELECTED_BG};
+                color: {Colors.TEXT_MAIN};
+            }}
         """)
-        table.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
+        table.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_VERTICAL)
 
     # -------------------------------------------------------------------------
     # 데이터 로드 및 날짜/뷰 전환
@@ -1740,7 +1297,7 @@ class BookingManagementView(QWidget):
             self.btn_date_display.setText(f"오늘 이후 검색 ({result_count}건) ▾")
             self.btn_date_display.setStyleSheet(f"""
                 QPushButton {{
-                    background-color: #ECFDF5;
+                    background-color: {Colors.SELECTED_BG_SOFT};
                     color: {Colors.PRIMARY};
                     border: 1.5px solid {Colors.PRIMARY};
                     border-radius: 6px;
@@ -1756,18 +1313,18 @@ class BookingManagementView(QWidget):
             self.btn_date_display.setText(
                 f"{self.current_date.toString('yyyy년 M월 d일')} ({wd}) ▾"
             )
-            self.btn_date_display.setStyleSheet("""
-                QPushButton {
-                    background-color: #FFFFFF;
-                    color: #0F172A;
-                    border: 1px solid #CBD5E1;
+            self.btn_date_display.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {Colors.WHITE};
+                    color: {Colors.TEXT_SLATE};
+                    border: 1px solid {Colors.BORDER_SLATE};
                     border-radius: 6px;
                     padding: 0 12px;
-                }
-                QPushButton:hover {
+                }}
+                QPushButton:hover {{
                     border: 1.5px solid #0D5C46;
                     color: #0D5C46;
-                }
+                }}
             """)
 
     def _open_date_picker_popup(self):
@@ -1893,14 +1450,14 @@ class BookingManagementView(QWidget):
         corner_lbl = QLabel("시간", self.daily_header_widget)
         corner_lbl.setFixedWidth(68)
         corner_lbl.setAlignment(Qt.AlignCenter)
-        corner_lbl.setStyleSheet("""
-            QLabel {
-                color: #FFFFFF;
+        corner_lbl.setStyleSheet(f"""
+            QLabel {{
+                color: {Colors.WHITE};
                 font-size: 13px;
                 font-weight: bold;
                 border: none;
                 background: transparent;
-            }
+            }}
         """)
         self.daily_header_layout.addWidget(corner_lbl)
 
@@ -1908,21 +1465,21 @@ class BookingManagementView(QWidget):
             title = format_designer_label(d.get("name", ""), d.get("position", ""))
             col_lbl = QLabel(title, self.daily_header_widget)
             col_lbl.setAlignment(Qt.AlignCenter)
-            col_lbl.setStyleSheet("""
-                QLabel {
-                    color: #FFFFFF;
+            col_lbl.setStyleSheet(f"""
+                QLabel {{
+                    color: {Colors.WHITE};
                     font-size: 13px;
                     font-weight: bold;
                     border: none;
                     border-left: 1px solid rgba(255, 255, 255, 0.25);
                     background: transparent;
-                }
+                }}
             """)
             self.daily_header_layout.addWidget(col_lbl, 1)
 
         body_widget = QWidget()
         body_widget.setObjectName("DailyBodyWidget")
-        body_widget.setStyleSheet("QWidget#DailyBodyWidget { background-color: #FFFFFF; border-radius: 0px; }")
+        body_widget.setStyleSheet(f"QWidget#DailyBodyWidget {{ background-color: {Colors.WHITE}; border-radius: 0px; }}")
         body_layout = QHBoxLayout(body_widget)
         body_layout.setContentsMargins(0, 0, 0, 0)
         body_layout.setSpacing(0)
@@ -1932,7 +1489,7 @@ class BookingManagementView(QWidget):
 
         time_col = QFrame(body_widget)
         time_col.setFixedSize(68, total_height)
-        time_col.setStyleSheet("background-color: #FAFAFA; border: none; border-radius: 0px;")
+        time_col.setStyleSheet(f"background-color: {Colors.INPUT_BG}; border: none; border-radius: 0px;")
         for slot_idx in range(total_slots):
             hour = self.SLOT_START_HOUR + (slot_idx // 2)
             minute = 30 if slot_idx % 2 == 1 else 0
@@ -1942,7 +1499,7 @@ class BookingManagementView(QWidget):
             lbl_t.setGeometry(0, y_pos, 60, 22)
             lbl_t.setAlignment(Qt.AlignRight | Qt.AlignTop)
             lbl_t.setFont(QFont("Inter", 10, QFont.Weight.Bold if minute == 0 else QFont.Weight.Normal))
-            lbl_t.setStyleSheet("color: #64748B; border: none; padding-top: 4px;")
+            lbl_t.setStyleSheet(f"color: {Colors.TEXT_SLATE_MUTED}; border: none; padding-top: 4px;")
 
         body_layout.addWidget(time_col)
 
@@ -1952,13 +1509,13 @@ class BookingManagementView(QWidget):
             col_frame = QFrame(body_widget)
             col_frame.setObjectName("DesignerColFrame")
             col_frame.setMinimumHeight(total_height)
-            col_frame.setStyleSheet("""
-                QFrame#DesignerColFrame {
-                    background-color: #FFFFFF;
+            col_frame.setStyleSheet(f"""
+                QFrame#DesignerColFrame {{
+                    background-color: {Colors.WHITE};
                     border: none;
-                    border-left: 1px solid #E2E8F0;
+                    border-left: 1px solid {Colors.SLATE_HOVER};
                     border-radius: 0px;
-                }
+                }}
             """)
 
             for slot_idx in range(total_slots):
@@ -1970,7 +1527,7 @@ class BookingManagementView(QWidget):
                 slot_btn = QPushButton("", col_frame)
                 slot_btn.setGeometry(0, y_pos, 2000, self.HALF_HOUR_HEIGHT)
                 slot_btn.setCursor(Qt.PointingHandCursor)
-                border_color = "#E2E8F0" if minute == 0 else "#F1F5F9"
+                border_color = Colors.SLATE_HOVER if minute == 0 else Colors.SLATE_BG
                 slot_btn.setStyleSheet(f"""
                     QPushButton {{
                         background: transparent;
@@ -2091,7 +1648,7 @@ class BookingManagementView(QWidget):
                 btn_go.setStyleSheet(f"""
                     QPushButton {{
                         background-color: {Colors.PRIMARY};
-                        color: #FFFFFF;
+                        color: {Colors.WHITE};
                         border: none;
                         border-radius: 6px;
                         font-size: 11px;
