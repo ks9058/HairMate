@@ -1,4 +1,3 @@
-import os
 import re
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineEdit,
@@ -7,212 +6,11 @@ from PySide6.QtWidgets import (
     QCalendarWidget
 )
 from PySide6.QtCore import Qt, QDate
-from PySide6.QtGui import QFont, QCursor, QColor, QPainterPath, QTextDocument, QPainter, QPen, QPixmap
-from ui.theme import Colors, get_icon
+from PySide6.QtGui import QFont, QCursor
+from ui.theme import Colors, Styles, get_icon, get_resource_arrow_path
+from ui.common_widgets import RoundedHeader, CustomAlertDialog, format_designer_label
 from core.db_manager import DBManager
 from core.sms_service import SmsSendWorker, build_prepaid_cancel_sms_payloads
-
-
-SCROLLBAR_STYLE = """
-    QScrollBar:vertical {
-        border: none;
-        background: #EAEAEA;
-        width: 10px;
-        margin: 0px;
-        border-radius: 5px;
-    }
-    QScrollBar::handle:vertical {
-        background: #B0B0B0;
-        min-height: 25px;
-        border-radius: 5px;
-    }
-    QScrollBar::handle:vertical:hover {
-        background: #888888;
-    }
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-        background: none;
-        height: 0px;
-    }
-    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-        background: none;
-    }
-"""
-
-
-def get_resource_arrow_path(direction: str = "down") -> str:
-    """프로젝트 루트의 resources 폴더에 깔끔한 화살표 PNG를 생성하고 절대 경로 반환"""
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    res_dir = os.path.join(project_root, "resources")
-    os.makedirs(res_dir, exist_ok=True)
-
-    file_path = os.path.join(res_dir, f"arrow_{direction}.png")
-    if not os.path.exists(file_path):
-        pixmap = QPixmap(24, 24)
-        pixmap.fill(Qt.transparent)
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor("#444444"), 2)
-        pen.setCapStyle(Qt.RoundCap)
-        pen.setJoinStyle(Qt.RoundJoin)
-        painter.setPen(pen)
-
-        if direction == "down":
-            painter.drawLine(5, 9, 12, 16)
-            painter.drawLine(12, 16, 19, 9)
-        elif direction == "up":
-            painter.drawLine(5, 15, 12, 8)
-            painter.drawLine(12, 8, 19, 15)
-
-        painter.end()
-        pixmap.save(file_path, "PNG")
-
-    return file_path.replace("\\", "/")
-
-
-def get_calendar_widget_style() -> str:
-    """예약관리와 동일한 캘린더 위젯 스타일"""
-    return f"""
-        QCalendarWidget {{
-            background-color: #FFFFFF;
-            border: none;
-            border-radius: 6px;
-        }}
-        QCalendarWidget QWidget#qt_calendar_navigationbar {{
-            background-color: {Colors.PRIMARY};
-            min-height: 40px;
-            border-top-left-radius: 8px;
-            border-top-right-radius: 8px;
-            border-bottom-left-radius: 0px;
-            border-bottom-right-radius: 0px;
-        }}
-        QCalendarWidget QToolButton {{
-            color: #FFFFFF;
-            font-size: 13px;
-            font-weight: bold;
-            background-color: transparent;
-            border: none;
-            margin: 2px;
-            padding: 4px 6px;
-        }}
-        QCalendarWidget QToolButton#qt_calendar_monthbutton,
-        QCalendarWidget QToolButton#qt_calendar_yearbutton {{
-            padding-right: 18px;
-        }}
-        QCalendarWidget QToolButton#qt_calendar_monthbutton::menu-indicator,
-        QCalendarWidget QToolButton#qt_calendar_yearbutton::menu-indicator {{
-            subcontrol-origin: padding;
-            subcontrol-position: center right;
-            right: 4px;
-            top: 0px;
-        }}
-        QCalendarWidget QToolButton:hover {{
-            background-color: {Colors.PRIMARY_HOVER};
-            border-radius: 4px;
-        }}
-        QCalendarWidget QMenu {{
-            background-color: #FFFFFF;
-            color: #000000;
-            font-size: 12px;
-            border: 1px solid #B0B0B0;
-        }}
-        QCalendarWidget QMenu::item {{
-            padding: 6px 20px;
-            color: #000000;
-        }}
-        QCalendarWidget QMenu::item:selected {{
-            background-color: #555555;
-            color: #FFFFFF;
-            font-weight: bold;
-        }}
-        QCalendarWidget QSpinBox {{
-            color: #FFFFFF;
-            background-color: transparent;
-            font-weight: bold;
-            font-size: 13px;
-            selection-background-color: {Colors.PRIMARY_HOVER};
-            selection-color: #FFFFFF;
-        }}
-        QCalendarWidget QAbstractItemView:enabled {{
-            color: #000000;
-            background-color: #FFFFFF;
-            selection-background-color: #4B5563;
-            selection-color: #FFFFFF;
-            font-size: 12px;
-            font-weight: bold;
-            outline: none;
-        }}
-        QCalendarWidget QAbstractItemView::item:selected {{
-            background-color: #4B5563;
-            color: #FFFFFF;
-            border-radius: 4px;
-        }}
-        QCalendarWidget QAbstractItemView::item:hover {{
-            background-color: #E5E7EB;
-            color: #111827;
-        }}
-        QCalendarWidget QWidget#qt_calendar_calendarview {{
-            background-color: #FFFFFF;
-            border-top-left-radius: 0px;
-            border-top-right-radius: 0px;
-            border-bottom-left-radius: 6px;
-            border-bottom-right-radius: 6px;
-        }}
-    """
-
-
-class RoundedHeader(QHeaderView):
-    """상단 양쪽 모서리 라운드 커스텀 헤더 뷰"""
-
-    def __init__(self, orientation, parent=None):
-        super().__init__(orientation, parent)
-        self.setDefaultAlignment(Qt.AlignCenter)
-
-    def paintSection(self, painter, rect, logicalIndex):
-        painter.save()
-
-        r = 8.0
-        x, y, w, h = float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height())
-        count = self.count()
-
-        path = QPainterPath()
-        if count == 1:
-            path.moveTo(x + r, y)
-            path.lineTo(x + w - r, y)
-            path.quadTo(x + w, y, x + w, y + r)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.lineTo(x, y + r)
-            path.quadTo(x, y, x + r, y)
-        elif logicalIndex == 0:
-            path.moveTo(x + r, y)
-            path.lineTo(x + w, y)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.lineTo(x, y + r)
-            path.quadTo(x, y, x + r, y)
-        elif logicalIndex == count - 1:
-            path.moveTo(x, y)
-            path.lineTo(x + w - r, y)
-            path.quadTo(x + w, y, x + w, y + r)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.closeSubpath()
-        else:
-            path.addRect(rect)
-
-        painter.fillPath(path, QColor(Colors.PRIMARY))
-
-        text = self.model().headerData(logicalIndex, self.orientation(), Qt.DisplayRole)
-        if text:
-            doc = QTextDocument()
-            doc.setHtml(f"<div style='color: #FFFFFF; font-weight: bold; font-size: 13px; text-align: center;'>{text}</div>")
-            doc.setTextWidth(rect.width())
-
-            y_offset = (rect.height() - doc.size().height()) / 2
-            painter.translate(rect.x(), rect.y() + y_offset)
-            doc.drawContents(painter)
-
-        painter.restore()
 
 
 class ConfirmCancelSaleDialog(QDialog):
@@ -228,19 +26,13 @@ class ConfirmCancelSaleDialog(QDialog):
         outer_layout.setContentsMargins(5, 5, 5, 5)
 
         container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1px solid #C0C0C0;
-            }
-        """)
+        container.setStyleSheet(Styles.MODAL_CONTAINER)
         c_layout = QVBoxLayout(container)
         c_layout.setContentsMargins(25, 25, 25, 20)
         c_layout.setSpacing(16)
 
         info_html = f"""
-            <div style='text-align: center; line-height: 140%; color: #000000; font-size: 13px;'>
+            <div style='text-align: center; line-height: 140%; color: {Colors.TEXT_MAIN}; font-size: 13px;'>
                 <b>결제번호: {sale_data['display_no']}</b><br>
                 <b>고객이름: {sale_data['customer_name']}</b><br>
                 <b>결제수단: {sale_data['payment_method']}</b><br>
@@ -253,10 +45,10 @@ class ConfirmCancelSaleDialog(QDialog):
         lbl_info.setStyleSheet("border: none; background: transparent;")
         c_layout.addWidget(lbl_info)
 
-        lbl_ask = QLabel("해당 정보를 정말로 <font color='#E53E3E'>삭제</font> 하시겠습니까?", container)
+        lbl_ask = QLabel(f"해당 정보를 정말로 <font color='{Colors.DANGER_SOFT}'>삭제</font> 하시겠습니까?", container)
         lbl_ask.setFont(QFont("Inter", 13, QFont.Bold))
         lbl_ask.setAlignment(Qt.AlignCenter)
-        lbl_ask.setStyleSheet("border: none; background: transparent; color: #000000;")
+        lbl_ask.setStyleSheet(f"border: none; background: transparent; color: {Colors.TEXT_MAIN};")
         c_layout.addWidget(lbl_ask)
 
         btn_layout = QHBoxLayout()
@@ -266,34 +58,14 @@ class ConfirmCancelSaleDialog(QDialog):
         btn_confirm.setFixedHeight(40)
         btn_confirm.setCursor(Qt.PointingHandCursor)
         btn_confirm.setFont(QFont("Inter", 12, QFont.Bold))
-        btn_confirm.setStyleSheet(f"""
-            QPushButton {{
-                background-color: #FFFFFF;
-                color: {Colors.PRIMARY};
-                border: 2px solid {Colors.PRIMARY};
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: #E8F5E9;
-            }}
-        """)
+        btn_confirm.setStyleSheet(Styles.outline_primary_btn(radius=8))
         btn_confirm.clicked.connect(self.accept)
 
         btn_cancel = QPushButton("취소", container)
         btn_cancel.setFixedHeight(40)
         btn_cancel.setCursor(Qt.PointingHandCursor)
         btn_cancel.setFont(QFont("Inter", 12, QFont.Bold))
-        btn_cancel.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        btn_cancel.setStyleSheet(Styles.primary_btn(radius=8))
         btn_cancel.clicked.connect(self.reject)
 
         btn_layout.addWidget(btn_confirm, 1)
@@ -326,7 +98,7 @@ class SalesCancelView(QWidget):
         arrow_down_path = get_resource_arrow_path("down")
 
         outer_container = QFrame(self)
-        outer_container.setStyleSheet("background-color: #DCDCDC; border-radius: 10px;")
+        outer_container.setStyleSheet(Styles.PANEL_OUTER)
         outer_container.setAttribute(Qt.WA_StyledBackground, True)
 
         outer_layout = QVBoxLayout(outer_container)
@@ -340,7 +112,7 @@ class SalesCancelView(QWidget):
         # (1) 검색 박스
         search_box = QFrame(outer_container)
         search_box.setFixedHeight(42)
-        search_box.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        search_box.setStyleSheet(Styles.PANEL_INNER)
         search_box.setAttribute(Qt.WA_StyledBackground, True)
 
         search_l = QHBoxLayout(search_box)
@@ -354,7 +126,7 @@ class SalesCancelView(QWidget):
         self.txt_search = QLineEdit(search_box)
         self.txt_search.setPlaceholderText("이름 또는 전화번호")
         self.txt_search.setFont(QFont("Inter", 12))
-        self.txt_search.setStyleSheet("border: none; background: transparent; color: #000000;")
+        self.txt_search.setStyleSheet(f"border: none; background: transparent; color: {Colors.TEXT_MAIN};")
         self.txt_search.textChanged.connect(self.filter_sales_data)
 
         search_l.addWidget(lbl_search_icon)
@@ -363,7 +135,7 @@ class SalesCancelView(QWidget):
         # (2) 디자이너 필터 박스
         designer_box = QFrame(outer_container)
         designer_box.setFixedHeight(42)
-        designer_box.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        designer_box.setStyleSheet(Styles.PANEL_INNER)
         designer_box.setAttribute(Qt.WA_StyledBackground, True)
 
         designer_l = QHBoxLayout(designer_box)
@@ -372,7 +144,7 @@ class SalesCancelView(QWidget):
 
         lbl_designer_title = QLabel("디자이너 :", designer_box)
         lbl_designer_title.setFont(QFont("Inter", 11, QFont.Bold))
-        lbl_designer_title.setStyleSheet("background: transparent; color: #333333;")
+        lbl_designer_title.setStyleSheet(f"background: transparent; color: {Colors.TEXT_DARK};")
 
         self.cb_designer = QComboBox(designer_box)
         self.cb_designer.setFixedHeight(30)
@@ -382,7 +154,7 @@ class SalesCancelView(QWidget):
             QComboBox {{
                 border: none;
                 background: transparent;
-                color: #000000;
+                color: {Colors.TEXT_MAIN};
                 padding-left: 4px;
                 padding-right: 20px;
             }}
@@ -399,11 +171,11 @@ class SalesCancelView(QWidget):
                 height: 11px;
             }}
             QComboBox QAbstractItemView {{
-                background-color: #FFFFFF;
-                color: #000000;
-                border: 1px solid #B0B0B0;
-                selection-background-color: #E8F5E9;
-                selection-color: #000000;
+                background-color: {Colors.WHITE};
+                color: {Colors.TEXT_MAIN};
+                border: 1px solid {Colors.BORDER_MID};
+                selection-background-color: {Colors.SELECTED_BG};
+                selection-color: {Colors.TEXT_MAIN};
             }}
         """)
         self.cb_designer.currentIndexChanged.connect(self.on_designer_filter_changed)
@@ -414,7 +186,7 @@ class SalesCancelView(QWidget):
         # (3) 결제일 필터 박스
         date_box = QFrame(outer_container)
         date_box.setFixedHeight(42)
-        date_box.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        date_box.setStyleSheet(Styles.PANEL_INNER)
         date_box.setAttribute(Qt.WA_StyledBackground, True)
 
         date_l = QHBoxLayout(date_box)
@@ -423,7 +195,7 @@ class SalesCancelView(QWidget):
 
         lbl_date_title = QLabel("결제일 :", date_box)
         lbl_date_title.setFont(QFont("Inter", 11, QFont.Bold))
-        lbl_date_title.setStyleSheet("background: transparent; color: #333333;")
+        lbl_date_title.setStyleSheet(f"background: transparent; color: {Colors.TEXT_DARK};")
 
         self.date_filter = QDateEdit(date_box)
         self.date_filter.setDisplayFormat("yyyy-MM-dd")
@@ -440,26 +212,16 @@ class SalesCancelView(QWidget):
             QDateEdit {{
                 border: none;
                 background: transparent;
-                color: #000000;
+                color: {Colors.TEXT_MAIN};
             }}
-            {get_calendar_widget_style()}
+            {Styles.calendar_widget()}
         """)
 
         btn_clear_date = QPushButton("전체보기", date_box)
         btn_clear_date.setFixedSize(70, 28)
         btn_clear_date.setCursor(Qt.PointingHandCursor)
         btn_clear_date.setFont(QFont("Inter", 10, QFont.Bold))
-        btn_clear_date.setStyleSheet("""
-            QPushButton {
-                background-color: #E0E0E0;
-                color: #333333;
-                border: none;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background-color: #C0C0C0;
-            }
-        """)
+        btn_clear_date.setStyleSheet(Styles.neutral_btn(radius=4))
         btn_clear_date.clicked.connect(self.reset_date_filter)
 
         self.date_filter.dateChanged.connect(self.on_date_filter_changed)
@@ -475,7 +237,7 @@ class SalesCancelView(QWidget):
 
         # 2. 결제 목록 테이블
         table_container = QFrame(outer_container)
-        table_container.setStyleSheet("background-color: #FFFFFF; border-radius: 6px;")
+        table_container.setStyleSheet(Styles.PANEL_INNER)
         table_container.setAttribute(Qt.WA_StyledBackground, True)
 
         t_layout = QVBoxLayout(table_container)
@@ -499,36 +261,36 @@ class SalesCancelView(QWidget):
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.table.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
 
-        self.table.setStyleSheet("""
-            QTableWidget {
+        self.table.setStyleSheet(f"""
+            QTableWidget {{
                 border: none;
-                background-color: #FFFFFF;
+                background-color: {Colors.WHITE};
                 border-radius: 6px;
                 font-size: 13px;
-                color: #000000;
+                color: {Colors.TEXT_MAIN};
                 outline: none;
-            }
-            QTableWidget::item {
-                border-bottom: 1px solid #E0E0E0;
+            }}
+            QTableWidget::item {{
+                border-bottom: 1px solid {Colors.BORDER_LIGHT};
                 padding: 8px 4px;
-            }
-            QTableWidget::item:selected {
-                background-color: #E8F5E9;
-                color: #000000;
+            }}
+            QTableWidget::item:selected {{
+                background-color: {Colors.SELECTED_BG};
+                color: {Colors.TEXT_MAIN};
                 font-weight: bold;
-            }
-            QToolTip {
-                background-color: #FFFFFF;
-                color: #000000;
-                border: 1px solid #C0C0C0;
+            }}
+            QToolTip {{
+                background-color: {Colors.WHITE};
+                color: {Colors.TEXT_MAIN};
+                border: 1px solid {Colors.BORDER_INPUT};
                 border-radius: 6px;
                 padding: 6px 10px;
                 font-size: 12px;
                 font-family: Inter, sans-serif;
-            }
+            }}
         """)
 
-        self.table.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
+        self.table.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_VERTICAL)
 
         h_header = self.table.horizontalHeader()
         h_header.setSectionResizeMode(QHeaderView.Stretch)
@@ -580,8 +342,7 @@ class SalesCancelView(QWidget):
         self.cb_designer.clear()
         self.cb_designer.addItem("전체 디자이너", "all")
         for d in designers:
-            pos = (d.get("position") or "").strip()
-            label = f"{d['name']} ({pos})" if pos else d["name"]
+            label = format_designer_label(d["name"], d.get("position") or "")
             self.cb_designer.addItem(label, d["id"])
         if curr_val is not None:
             idx = self.cb_designer.findData(curr_val)
@@ -628,7 +389,7 @@ class SalesCancelView(QWidget):
         formatted_items = "<br>".join([f"• {item}" for item in items])
         return (
             f"<div style='font-family: Inter, sans-serif; font-size: 12px; "
-            f"line-height: 160%; color: #000000; background-color: #FFFFFF; "
+            f"line-height: 160%; color: {Colors.TEXT_MAIN}; background-color: {Colors.WHITE}; "
             f"padding: 4px 6px; border-radius: 4px; white-space: nowrap; text-align: left;'>"
             f"{formatted_items}</div>"
         )
@@ -646,26 +407,16 @@ class SalesCancelView(QWidget):
         self.btn_delete.setEnabled(enabled)
         if enabled:
             self.btn_delete.setCursor(Qt.PointingHandCursor)
-            self.btn_delete.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.PRIMARY};
-                    color: #FFFFFF;
-                    border: none;
-                    border-radius: 8px;
-                }}
-                QPushButton:hover {{
-                    background-color: {Colors.PRIMARY_HOVER};
-                }}
-            """)
+            self.btn_delete.setStyleSheet(Styles.primary_btn(radius=8))
         else:
             self.btn_delete.setCursor(Qt.ArrowCursor)
-            self.btn_delete.setStyleSheet("""
-                QPushButton {
-                    background-color: #888888;
-                    color: #FFFFFF;
+            self.btn_delete.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {Colors.DISABLED_BG};
+                    color: {Colors.WHITE};
                     border: none;
                     border-radius: 8px;
-                }
+                }}
             """)
 
     def on_date_filter_changed(self):
@@ -795,27 +546,29 @@ class SalesCancelView(QWidget):
             self.update_delete_button_state(True)
 
     def confirm_and_delete_sale(self):
-        if not self.selected_sale:
+        if not self.selected_sale or not self.btn_delete.isEnabled():
             return
 
-        sale_data = dict(self.selected_sale)
-        dialog = ConfirmCancelSaleDialog(sale_data, self)
-        if dialog.exec() == QDialog.Accepted:
-            visit_id = sale_data["visit_id"]
-            success, msg = self.db_manager.cancel_sale_transaction(visit_id)
-            if success:
-                sms_queued = self._trigger_prepaid_cancel_sms(sale_data)
-                if sms_queued:
-                    from ui.sales_registration_view import CustomAlertDialog
-                    CustomAlertDialog(
-                        "결제 취소 완료",
-                        "결제 내역이 취소(삭제)되었으며,\n고객 휴대폰으로 선결제 취소 안내 문자가 자동 발송됩니다.",
-                        self,
-                    ).exec()
-                self.load_sales_data()
-            else:
-                from ui.sales_registration_view import CustomAlertDialog
-                CustomAlertDialog("오류", msg, self).exec()
+        self.update_delete_button_state(False)
+        try:
+            sale_data = dict(self.selected_sale)
+            dialog = ConfirmCancelSaleDialog(sale_data, self)
+            if dialog.exec() == QDialog.Accepted:
+                visit_id = sale_data["visit_id"]
+                success, msg = self.db_manager.cancel_sale_transaction(visit_id)
+                if success:
+                    sms_queued = self._trigger_prepaid_cancel_sms(sale_data)
+                    if sms_queued:
+                        CustomAlertDialog(
+                            "결제 취소 완료",
+                            "결제 내역이 취소(삭제)되었으며,\n고객 휴대폰으로 선결제 취소 안내 문자가 자동 발송됩니다.",
+                            self,
+                        ).exec()
+                    self.load_sales_data()
+                else:
+                    CustomAlertDialog("오류", msg, self).exec()
+        finally:
+            self.update_delete_button_state(self.selected_sale is not None)
 
     def _trigger_prepaid_cancel_sms(self, sale_data: dict) -> bool:
         """선결제 취소 안내 문자 백그라운드 발송 (비즈니스/템플릿 처리는 sms_service 전담)"""
@@ -849,7 +602,6 @@ class SalesCancelView(QWidget):
         worker.deleteLater()
 
         if not ok:
-            from ui.sales_registration_view import CustomAlertDialog
             CustomAlertDialog(
                 "안내 문자 발송 실패",
                 f"결제 취소는 정상 완료되었으나\n[{sms_type}] 안내 문자 발송에 실패했습니다.\n\n사유: {msg}",

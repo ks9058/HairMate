@@ -8,163 +8,13 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView
 )
 from PySide6.QtCore import Qt, QThread, Signal, QSize
-from PySide6.QtGui import QFont, QColor, QPainterPath, QTextDocument
-from ui.theme import Colors, get_icon
+from PySide6.QtGui import QFont, QColor
+from ui.theme import Colors, Styles, get_icon
+from ui.common_widgets import RoundedHeader, CustomAlertDialog, CustomConfirmDialog
 from core.db_manager import DBManager
 from core.backup_manager import BackupManager
 from core.encryption_service import EncryptionService
 from core.google_drive_service import GoogleDriveService
-
-
-SCROLLBAR_STYLE = """
-    QScrollBar:vertical {
-        border: none;
-        background: #EAEAEA;
-        width: 10px;
-        margin: 0px;
-        border-radius: 5px;
-    }
-    QScrollBar::handle:vertical {
-        background: #B0B0B0;
-        min-height: 25px;
-        border-radius: 5px;
-    }
-    QScrollBar::handle:vertical:hover {
-        background: #888888;
-    }
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-        background: none;
-        height: 0px;
-    }
-    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-        background: none;
-    }
-"""
-
-
-class CustomAlertDialog(QDialog):
-    """커스텀 단일 알림 팝업 모달"""
-    def __init__(self, title: str, message: str, parent=None):
-        super().__init__(parent)
-        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(400, 200)
-
-        outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(5, 5, 5, 5)
-
-        container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1px solid #C0C0C0;
-            }
-        """)
-        c_layout = QVBoxLayout(container)
-        c_layout.setContentsMargins(25, 25, 25, 20)
-        c_layout.setSpacing(16)
-
-        lbl_msg = QLabel(message, container)
-        lbl_msg.setFont(QFont("Inter", 12, QFont.Bold))
-        lbl_msg.setAlignment(Qt.AlignCenter)
-        lbl_msg.setWordWrap(True)
-        lbl_msg.setStyleSheet("border: none; background: transparent; color: #000000; font-weight: bold;")
-        c_layout.addWidget(lbl_msg)
-
-        btn_confirm = QPushButton("확인", container)
-        btn_confirm.setFixedHeight(40)
-        btn_confirm.setCursor(Qt.PointingHandCursor)
-        btn_confirm.setFont(QFont("Inter", 12, QFont.Bold))
-        btn_confirm.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
-        btn_confirm.clicked.connect(self.accept)
-        c_layout.addWidget(btn_confirm)
-
-        outer_layout.addWidget(container)
-
-
-class CustomConfirmDialog(QDialog):
-    """커스텀 확인/취소 선택 팝업 모달"""
-    def __init__(self, title: str, message: str, parent=None):
-        super().__init__(parent)
-        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(410, 230)
-
-        outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(5, 5, 5, 5)
-
-        container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1px solid #C0C0C0;
-            }
-        """)
-        c_layout = QVBoxLayout(container)
-        c_layout.setContentsMargins(25, 25, 25, 20)
-        c_layout.setSpacing(16)
-
-        lbl_msg = QLabel(message, container)
-        lbl_msg.setFont(QFont("Inter", 12, QFont.Bold))
-        lbl_msg.setAlignment(Qt.AlignCenter)
-        lbl_msg.setWordWrap(True)
-        lbl_msg.setStyleSheet("border: none; background: transparent; color: #000000; font-weight: bold;")
-        c_layout.addWidget(lbl_msg)
-
-        btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(12)
-
-        btn_confirm = QPushButton("확인", container)
-        btn_confirm.setFixedHeight(40)
-        btn_confirm.setCursor(Qt.PointingHandCursor)
-        btn_confirm.setFont(QFont("Inter", 12, QFont.Bold))
-        btn_confirm.setStyleSheet(f"""
-            QPushButton {{
-                background-color: #FFFFFF;
-                color: {Colors.PRIMARY};
-                border: 2px solid {Colors.PRIMARY};
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: #E8F5E9;
-            }}
-        """)
-        btn_confirm.clicked.connect(self.accept)
-
-        btn_cancel = QPushButton("취소", container)
-        btn_cancel.setFixedHeight(40)
-        btn_cancel.setCursor(Qt.PointingHandCursor)
-        btn_cancel.setFont(QFont("Inter", 12, QFont.Bold))
-        btn_cancel.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
-        btn_cancel.clicked.connect(self.reject)
-
-        btn_layout.addWidget(btn_confirm, 1)
-        btn_layout.addWidget(btn_cancel, 1)
-        c_layout.addLayout(btn_layout)
-
-        outer_layout.addWidget(container)
 
 
 class ProgressPopupDialog(QDialog):
@@ -181,13 +31,7 @@ class ProgressPopupDialog(QDialog):
         outer_layout.setContentsMargins(5, 5, 5, 5)
 
         container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1px solid #C0C0C0;
-            }
-        """)
+        container.setStyleSheet(Styles.MODAL_CONTAINER)
         c_layout = QVBoxLayout(container)
         c_layout.setContentsMargins(25, 25, 25, 25)
         c_layout.setSpacing(15)
@@ -195,31 +39,21 @@ class ProgressPopupDialog(QDialog):
         lbl_title = QLabel(title_text, container)
         lbl_title.setFont(QFont("Inter", 15, QFont.Bold))
         lbl_title.setAlignment(Qt.AlignCenter)
-        lbl_title.setStyleSheet("border: none; background: transparent; color: #000000;")
+        lbl_title.setStyleSheet(f"border: none; background: transparent; color: {Colors.TEXT_MAIN};")
         c_layout.addWidget(lbl_title)
 
         lbl_desc = QLabel(desc_text, container)
         lbl_desc.setFont(QFont("Inter", 11, QFont.Bold))
         lbl_desc.setAlignment(Qt.AlignCenter)
         lbl_desc.setWordWrap(True)
-        lbl_desc.setStyleSheet("border: none; background: transparent; color: #E53E3E;")
+        lbl_desc.setStyleSheet(f"border: none; background: transparent; color: {Colors.DANGER_SOFT};")
         c_layout.addWidget(lbl_desc)
 
         progress = QProgressBar(container)
         progress.setFixedSize(290, 8)
         progress.setRange(0, 0)
         progress.setTextVisible(False)
-        progress.setStyleSheet(f"""
-            QProgressBar {{
-                border: none;
-                background-color: #E0E0E0;
-                border-radius: 4px;
-            }}
-            QProgressBar::chunk {{
-                background-color: {Colors.PRIMARY};
-                border-radius: 4px;
-            }}
-        """)
+        progress.setStyleSheet(Styles.progress_bar(radius=4))
         c_layout.addWidget(progress, 0, Qt.AlignCenter)
 
         outer_layout.addWidget(container)
@@ -233,62 +67,6 @@ class ProgressPopupDialog(QDialog):
             event.ignore()
         else:
             super().closeEvent(event)
-
-
-class RoundedHeader(QHeaderView):
-    """상단 양쪽 모서리 라운드 적용 및 세로 구분선 제거 커스텀 헤더 뷰"""
-    def __init__(self, orientation, parent=None):
-        super().__init__(orientation, parent)
-        self.setDefaultAlignment(Qt.AlignCenter)
-
-    def paintSection(self, painter, rect, logicalIndex):
-        painter.save()
-
-        r = 8.0
-        x, y, w, h = float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height())
-        count = self.count()
-
-        path = QPainterPath()
-        if count == 1:
-            path.moveTo(x + r, y)
-            path.lineTo(x + w - r, y)
-            path.quadTo(x + w, y, x + w, y + r)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.lineTo(x, y + r)
-            path.quadTo(x, y, x + r, y)
-        elif logicalIndex == 0:
-            path.moveTo(x + r, y)
-            path.lineTo(x + w, y)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.lineTo(x, y + r)
-            path.quadTo(x, y, x + r, y)
-        elif logicalIndex == count - 1:
-            path.moveTo(x, y)
-            path.lineTo(x + w - r, y)
-            path.quadTo(x + w, y, x + w, y + r)
-            path.lineTo(x + w, y + h)
-            path.lineTo(x, y + h)
-            path.closeSubpath()
-        else:
-            path.addRect(rect)
-
-        painter.fillPath(path, QColor(Colors.PRIMARY))
-
-        text = self.model().headerData(logicalIndex, self.orientation(), Qt.DisplayRole)
-        if text:
-            doc = QTextDocument()
-            doc.setHtml(
-                f"<div style='color: #FFFFFF; font-weight: bold; font-size: 13px; text-align: center;'>{text}</div>"
-            )
-            doc.setTextWidth(rect.width())
-
-            y_offset = (rect.height() - doc.size().height()) / 2
-            painter.translate(rect.x(), rect.y() + y_offset)
-            doc.drawContents(painter)
-
-        painter.restore()
 
 
 class GoogleAuthWorker(QThread):
@@ -486,14 +264,14 @@ class SettingsBackupRestoreView(QWidget):
 
         lbl_title = QLabel("데이터 백업 및 복원", page_main)
         lbl_title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
-        lbl_title.setStyleSheet("color: #000000;")
+        lbl_title.setStyleSheet(f"color: {Colors.TEXT_MAIN};")
 
         lbl_sub = QLabel(
             "구글 드라이브 폴더(자동백업 / 수동백업 / 년 / 월)별로 백업 파일을 조회·복원·삭제하거나 현재 데이터를 즉시 백업할 수 있습니다.",
             page_main
         )
         lbl_sub.setFont(QFont("Inter", 11))
-        lbl_sub.setStyleSheet("color: #666666;")
+        lbl_sub.setStyleSheet(f"color: {Colors.TEXT_SUB};")
 
         header_box.addWidget(lbl_title)
         header_box.addWidget(lbl_sub)
@@ -513,17 +291,7 @@ class SettingsBackupRestoreView(QWidget):
         self.btn_quick_backup.setFixedSize(165, 40)
         self.btn_quick_backup.setFont(QFont("Inter", 11, QFont.Weight.Bold))
         self.btn_quick_backup.setCursor(Qt.PointingHandCursor)
-        self.btn_quick_backup.setStyleSheet(f"""
-            QPushButton {{
-                background-color: #FFFFFF;
-                color: {Colors.PRIMARY};
-                border: 2px solid {Colors.PRIMARY};
-                border-radius: 6px;
-            }}
-            QPushButton:hover {{
-                background-color: #E8F5E9;
-            }}
-        """)
+        self.btn_quick_backup.setStyleSheet(Styles.outline_primary_btn(radius=6))
         self.btn_quick_backup.clicked.connect(self.start_backup)
 
         right_header_box.addWidget(self.lbl_last_backup)
@@ -544,12 +312,12 @@ class SettingsBackupRestoreView(QWidget):
         nav_bar = QFrame(page_main)
         nav_bar.setObjectName("DirNavBar")
         nav_bar.setFixedHeight(46)
-        nav_bar.setStyleSheet("""
-            QFrame#DirNavBar {
-                background-color: #FFFFFF;
-                border: 1px solid #D0D0D0;
+        nav_bar.setStyleSheet(f"""
+            QFrame#DirNavBar {{
+                background-color: {Colors.WHITE};
+                border: 1px solid {Colors.BORDER_CARD};
                 border-radius: 8px;
-            }
+            }}
         """)
         nav_layout = QHBoxLayout(nav_bar)
         nav_layout.setContentsMargins(14, 0, 14, 0)
@@ -589,7 +357,7 @@ class SettingsBackupRestoreView(QWidget):
 
         # 4. 폴더 및 백업 파일 테이블
         table_container = QFrame(page_main)
-        table_container.setStyleSheet("background-color: #FFFFFF; border-radius: 10px;")
+        table_container.setStyleSheet(f"background-color: {Colors.WHITE}; border-radius: 10px;")
         table_container.setAttribute(Qt.WA_StyledBackground, True)
 
         t_layout = QVBoxLayout(table_container)
@@ -625,13 +393,13 @@ class SettingsBackupRestoreView(QWidget):
 
         self.table.setStyleSheet(f"""
             QTableWidget {{
-                background-color: #FFFFFF;
-                border: 1px solid #D0D0D0;
+                background-color: {Colors.WHITE};
+                border: 1px solid {Colors.BORDER_CARD};
                 border-radius: 10px;
                 outline: none;
             }}
             QTableWidget::item {{
-                color: #333333;
+                color: {Colors.TEXT_DARK};
                 font-size: 13px;
                 border-bottom: 1px solid #F0F0F0;
                 border-right: none;
@@ -639,12 +407,12 @@ class SettingsBackupRestoreView(QWidget):
                 padding: 4px;
             }}
             QTableWidget::item:selected {{
-                background-color: #E8F5E9;
+                background-color: {Colors.SELECTED_BG};
                 color: {Colors.PRIMARY};
                 font-weight: bold;
             }}
         """)
-        self.table.verticalScrollBar().setStyleSheet(SCROLLBAR_STYLE)
+        self.table.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_VERTICAL)
         self.table.cellDoubleClicked.connect(self.on_table_double_clicked)
 
         t_layout.addWidget(self.table)
@@ -658,16 +426,16 @@ class SettingsBackupRestoreView(QWidget):
         self.btn_refresh.setFixedSize(135, 46)
         self.btn_refresh.setFont(QFont("Inter", 11, QFont.Weight.Bold))
         self.btn_refresh.setCursor(Qt.PointingHandCursor)
-        self.btn_refresh.setStyleSheet("""
-            QPushButton {
+        self.btn_refresh.setStyleSheet(f"""
+            QPushButton {{
                 background-color: #F5F5F5;
-                color: #333333;
-                border: 1px solid #CCCCCC;
+                color: {Colors.TEXT_DARK};
+                border: 1px solid {Colors.BORDER};
                 border-radius: 6px;
-            }
-            QPushButton:hover {
+            }}
+            QPushButton:hover {{
                 background-color: #EAEAEA;
-            }
+            }}
         """)
         self.btn_refresh.clicked.connect(self.refresh_all)
 
@@ -675,16 +443,16 @@ class SettingsBackupRestoreView(QWidget):
         self.btn_delete_backup.setFixedSize(155, 46)
         self.btn_delete_backup.setFont(QFont("Inter", 11, QFont.Weight.Bold))
         self.btn_delete_backup.setCursor(Qt.PointingHandCursor)
-        self.btn_delete_backup.setStyleSheet("""
-            QPushButton {
-                background-color: #FFFFFF;
-                color: #E53E3E;
-                border: 1.5px solid #E53E3E;
+        self.btn_delete_backup.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.WHITE};
+                color: {Colors.DANGER_SOFT};
+                border: 1.5px solid {Colors.DANGER_SOFT};
                 border-radius: 6px;
-            }
-            QPushButton:hover {
+            }}
+            QPushButton:hover {{
                 background-color: #FFF5F5;
-            }
+            }}
         """)
         self.btn_delete_backup.clicked.connect(self.delete_selected_backup)
 
@@ -692,17 +460,7 @@ class SettingsBackupRestoreView(QWidget):
         self.btn_start_restore.setFixedSize(210, 46)
         self.btn_start_restore.setFont(QFont("Inter", 11, QFont.Weight.Bold))
         self.btn_start_restore.setCursor(Qt.PointingHandCursor)
-        self.btn_start_restore.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 6px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        self.btn_start_restore.setStyleSheet(Styles.primary_btn(radius=6))
         self.btn_start_restore.clicked.connect(self.start_restore)
 
         btn_layout.addWidget(self.btn_refresh)
@@ -722,28 +480,18 @@ class SettingsBackupRestoreView(QWidget):
         lbl_title2 = QLabel("데이터 복원하기", page_progress)
         lbl_title2.setFont(QFont("Inter", 24, QFont.Weight.Bold))
         lbl_title2.setAlignment(Qt.AlignCenter)
-        lbl_title2.setStyleSheet("color: #000000;")
+        lbl_title2.setStyleSheet(f"color: {Colors.TEXT_MAIN};")
 
         lbl_warning = QLabel("복원 중입니다. 이 창을 벗어나거나 프로그램을 종료하지 마세요", page_progress)
         lbl_warning.setFont(QFont("Inter", 12, QFont.Weight.Bold))
         lbl_warning.setAlignment(Qt.AlignCenter)
-        lbl_warning.setStyleSheet("color: #E53E3E;")
+        lbl_warning.setStyleSheet(f"color: {Colors.DANGER_SOFT};")
 
         self.restore_progress_bar = QProgressBar(page_progress)
         self.restore_progress_bar.setFixedSize(280, 8)
         self.restore_progress_bar.setRange(0, 0)
         self.restore_progress_bar.setTextVisible(False)
-        self.restore_progress_bar.setStyleSheet(f"""
-            QProgressBar {{
-                border: none;
-                background-color: #E0E0E0;
-                border-radius: 4px;
-            }}
-            QProgressBar::chunk {{
-                background-color: {Colors.PRIMARY};
-                border-radius: 4px;
-            }}
-        """)
+        self.restore_progress_bar.setStyleSheet(Styles.progress_bar(radius=4))
 
         l_prog.addWidget(lbl_title2)
         l_prog.addWidget(lbl_warning)
@@ -769,23 +517,13 @@ class SettingsBackupRestoreView(QWidget):
         self.lbl_restore_result_info = QLabel("복원된 백업 파일: -", page_complete)
         self.lbl_restore_result_info.setFont(QFont("Inter", 12))
         self.lbl_restore_result_info.setAlignment(Qt.AlignCenter)
-        self.lbl_restore_result_info.setStyleSheet("color: #333333;")
+        self.lbl_restore_result_info.setStyleSheet(f"color: {Colors.TEXT_DARK};")
 
         self.btn_restore_done = QPushButton("확인", page_complete)
         self.btn_restore_done.setFixedSize(360, 52)
         self.btn_restore_done.setFont(QFont("Inter", 13, QFont.Weight.Bold))
         self.btn_restore_done.setCursor(Qt.PointingHandCursor)
-        self.btn_restore_done.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 8px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        self.btn_restore_done.setStyleSheet(Styles.primary_btn(radius=8))
         self.btn_restore_done.clicked.connect(self.finish_restore)
 
         l_comp.addWidget(lbl_title3)
@@ -816,12 +554,12 @@ class SettingsBackupRestoreView(QWidget):
             last_date = self.drive_service.get_last_auth_date()
             email = acc_info.get("email", "-")
 
-            self.auth_banner.setStyleSheet("""
-                QFrame#GoogleAuthBanner {
-                    background-color: #E8F5E9;
+            self.auth_banner.setStyleSheet(f"""
+                QFrame#GoogleAuthBanner {{
+                    background-color: {Colors.SELECTED_BG};
                     border: 1px solid #A7F3D0;
                     border-radius: 8px;
-                }
+                }}
             """)
 
             lbl_badge = QLabel("● 구글 드라이브 연동 중", self.auth_banner)
@@ -839,16 +577,16 @@ class SettingsBackupRestoreView(QWidget):
             btn_disconnect.setFixedSize(150, 34)
             btn_disconnect.setFont(QFont("Inter", 10, QFont.Weight.Bold))
             btn_disconnect.setCursor(Qt.PointingHandCursor)
-            btn_disconnect.setStyleSheet("""
-                QPushButton {
+            btn_disconnect.setStyleSheet(f"""
+                QPushButton {{
                     background-color: #FFF0F0;
-                    color: #E53E3E;
+                    color: {Colors.DANGER_SOFT};
                     border: 1px solid #FEB2B2;
                     border-radius: 6px;
-                }
-                QPushButton:hover {
+                }}
+                QPushButton:hover {{
                     background-color: #FED7D7;
-                }
+                }}
             """)
             btn_disconnect.clicked.connect(self.on_disconnect_click)
 
@@ -876,17 +614,7 @@ class SettingsBackupRestoreView(QWidget):
             btn_connect.setCursor(Qt.PointingHandCursor)
             btn_connect.setIcon(get_icon("google.svg"))
             btn_connect.setIconSize(QSize(16, 16))
-            btn_connect.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.PRIMARY};
-                    color: #FFFFFF;
-                    border: none;
-                    border-radius: 6px;
-                }}
-                QPushButton:hover {{
-                    background-color: {Colors.PRIMARY_HOVER};
-                }}
-            """)
+            btn_connect.setStyleSheet(Styles.primary_btn(radius=6))
             btn_connect.clicked.connect(self.on_auth_click)
 
             self.auth_banner_layout.addWidget(lbl_warn)
@@ -924,11 +652,15 @@ class SettingsBackupRestoreView(QWidget):
         else:
             self.render_auth_banner()
             CustomAlertDialog("인증 실패", f"구글 계정 연동 실패:\n\n{msg}", self).exec()
+
     def on_disconnect_click(self):
         dialog = CustomConfirmDialog(
             "계정 연동 해제",
             "구글 계정 연동을 해제하시겠습니까?<br>해제 시 클라우드 백업 및 복원 기능을 이용할 수 없습니다.",
-            self
+            self,
+            width=410,
+            height=230,
+            outline_confirm=True,
         )
         if dialog.exec() == QDialog.Accepted:
             if self.drive_service.disconnect():
@@ -1140,7 +872,10 @@ class SettingsBackupRestoreView(QWidget):
         dialog = CustomConfirmDialog(
             "데이터 백업 확인",
             "현재 데이터를 로컬 및 구글 드라이브에 백업하시겠습니까?",
-            self
+            self,
+            width=410,
+            height=230,
+            outline_confirm=True,
         )
         if dialog.exec() != QDialog.Accepted:
             return
@@ -1204,10 +939,17 @@ class SettingsBackupRestoreView(QWidget):
 
         msg_html = (
             f"선택한 백업 <b>[{file_name}]</b> 파일을 삭제하시겠습니까?<br><br>"
-            f"<font color='#E53E3E'><b>⚠️ 주의:</b> 삭제된 클라우드 백업 파일은 되돌릴 수 없습니다.</font>"
+            f"<font color='{Colors.DANGER_SOFT}'><b>⚠️ 주의:</b> 삭제된 클라우드 백업 파일은 되돌릴 수 없습니다.</font>"
         )
 
-        dialog = CustomConfirmDialog("백업 파일 삭제 확인", msg_html, self)
+        dialog = CustomConfirmDialog(
+            "백업 파일 삭제 확인",
+            msg_html,
+            self,
+            width=410,
+            height=230,
+            outline_confirm=True,
+        )
         if dialog.exec() != QDialog.Accepted:
             return
 
@@ -1248,10 +990,17 @@ class SettingsBackupRestoreView(QWidget):
 
         msg_html = (
             f"선택한 백업 <b>[{file_name}]</b> 파일로 데이터베이스를 복원하시겠습니까?<br><br>"
-            f"<font color='#E53E3E'><b>⚠️ 주의:</b> 복원 진행 시 현재 작성된 최신 데이터는 덮어씌워집니다.</font>"
+            f"<font color='{Colors.DANGER_SOFT}'><b>⚠️ 주의:</b> 복원 진행 시 현재 작성된 최신 데이터는 덮어씌워집니다.</font>"
         )
 
-        dialog = CustomConfirmDialog("데이터 복원 확인", msg_html, self)
+        dialog = CustomConfirmDialog(
+            "데이터 복원 확인",
+            msg_html,
+            self,
+            width=410,
+            height=230,
+            outline_confirm=True,
+        )
         if dialog.exec() != QDialog.Accepted:
             return
 

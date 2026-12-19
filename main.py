@@ -1,7 +1,8 @@
 import sys
 import os
 import ctypes
-from PySide6.QtWidgets import QApplication
+import traceback
+from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt
 from ui.login_view import LoginView
@@ -14,6 +15,17 @@ try:
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
 except Exception:
     pass
+
+
+def global_excepthook(exctype, value, tb):
+    """전역 예외 처리기: 미처리 예외 발생 시 앱 강제 종료 방지 및 안내창 표시"""
+    traceback.print_exception(exctype, value, tb)
+    if QApplication.instance() is not None:
+        QMessageBox.critical(
+            None,
+            "예기치 않은 오류",
+            f"작업 처리 중 오류가 발생했습니다.\n\n사유: {value}",
+        )
 
 
 class AppController:
@@ -40,6 +52,7 @@ class AppController:
 
 
 def main():
+    sys.excepthook = global_excepthook
     os.environ["QT_AUTO_SCREEN_SCALE_FACTOR"] = "1"
     
     db_mgr = DBManager()
@@ -53,10 +66,16 @@ def main():
     except AttributeError:
         pass
 
-    # 2. resources 폴더의 HM.svg 파일 로드 및 앱 전역 아이콘 지정
-    project_root = os.path.dirname(os.path.abspath(__file__))
-    icon_path = os.path.join(project_root, "resources", "HM.svg")
-    
+    # 2. resources 폴더의 HM.ico 파일 로드 및 앱 전역 아이콘 지정
+    if getattr(sys, "frozen", False):
+        project_root = sys._MEIPASS
+    else:
+        project_root = os.path.dirname(os.path.abspath(__file__))
+
+    icon_path = os.path.join(project_root, "resources", "HM.ico")
+    if not os.path.exists(icon_path):
+        icon_path = os.path.join(project_root, "resources", "HM.svg")
+
     app_icon = QIcon(icon_path)
     if not app_icon.isNull():
         app.setWindowIcon(app_icon)

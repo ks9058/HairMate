@@ -59,13 +59,7 @@ class ExitAutoBackupDialog(QDialog):
         outer_layout.setContentsMargins(6, 6, 6, 6)
 
         container = QFrame(self)
-        container.setStyleSheet("""
-            QFrame {
-                background-color: #FFFFFF;
-                border-radius: 12px;
-                border: 1.5px solid #C0C0C0;
-            }
-        """)
+        container.setStyleSheet(Styles.MODAL_CONTAINER_BOLD)
         c_layout = QVBoxLayout(container)
         c_layout.setContentsMargins(28, 26, 28, 26)
         c_layout.setSpacing(14)
@@ -90,17 +84,7 @@ class ExitAutoBackupDialog(QDialog):
         self.progress_bar.setFixedSize(320, 10)
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setTextVisible(False)
-        self.progress_bar.setStyleSheet(f"""
-            QProgressBar {{
-                border: none;
-                background-color: #E0E0E0;
-                border-radius: 5px;
-            }}
-            QProgressBar::chunk {{
-                background-color: {Colors.PRIMARY};
-                border-radius: 5px;
-            }}
-        """)
+        self.progress_bar.setStyleSheet(Styles.progress_bar(radius=5))
         c_layout.addSpacing(4)
         c_layout.addWidget(self.progress_bar, 0, Qt.AlignCenter)
 
@@ -120,7 +104,7 @@ class ExitAutoBackupDialog(QDialog):
         self.progress_bar.setValue(100)
 
         self.lbl_title.setText("종료 준비 완료")
-        color = Colors.PRIMARY if success else "#E53E3E"
+        color = Colors.PRIMARY if success else Colors.DANGER_SOFT
         self.lbl_desc.setStyleSheet(f"border: none; background: transparent; color: {color};")
         self.lbl_desc.setText(f"{msg}\n잠시 후 프로그램이 자동으로 종료됩니다.")
 
@@ -327,17 +311,7 @@ class MainWindow(QMainWindow):
         btn_font = QFont("Inter", 11)
         btn_font.setBold(True)
         self.btn_top_back.setFont(btn_font)
-        self.btn_top_back.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {Colors.PRIMARY};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 6px;
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.PRIMARY_HOVER};
-            }}
-        """)
+        self.btn_top_back.setStyleSheet(Styles.primary_btn(radius=6))
         self.btn_top_back.setVisible(False)
         header_layout.addWidget(self.btn_top_back)
 
@@ -462,11 +436,14 @@ class MainWindow(QMainWindow):
         self.select_main_button(self.btn_customer)
         for btn in self.sub_buttons:
             btn.setChecked(False)
-        self.customer_page.load_customer_list()
-        
-        is_in_detail = (self.customer_page.right_stack.currentIndex() == 1)
-        self.btn_top_back.setVisible(is_in_detail)
 
+        self.customer_page.load_customer_list()
+
+        is_in_detail = (self.customer_page.right_stack.currentIndex() == 1)
+        if is_in_detail and self.customer_page.selected_customer_id is not None:
+            self.customer_page.reselect_customer(self.customer_page.selected_customer_id)
+
+        self.btn_top_back.setVisible(is_in_detail)
         self.stack.setCurrentWidget(self.customer_page)
 
     def show_booking_page(self):
