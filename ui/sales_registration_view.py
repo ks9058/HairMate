@@ -2,7 +2,7 @@ from datetime import datetime
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineEdit, QTextEdit,
     QPushButton, QTableWidget, QTableWidgetItem, QHeaderView,
-    QFrame, QAbstractItemView, QStackedWidget,
+    QFrame, QAbstractItemView, QStackedWidget, QStyledItemDelegate,
     QComboBox, QDateEdit, QGridLayout, QScrollArea, QDialog, QSizePolicy,
     QSpinBox, QCalendarWidget
 )
@@ -20,6 +20,41 @@ from core.db_manager import DBManager
 from core.sms_service import SmsSendWorker, DEFAULT_TEMPLATES, render_sms_template
 
 
+def format_services_tooltip(history_item: dict) -> str:
+    """결제 내역 딕셔너리에서 툴팁용 시술 상세 목록(단가·수량·소계·총 결제 금액)을 생성"""
+    items = history_item.get("service_items")
+    lines = []
+
+    if items:
+        for item in items:
+            name = item.get("name", "-")
+            qty = int(item.get("qty", 1) or 1)
+            unit_price = int(item.get("unit_price", 0) or 0)
+            subtotal = int(item.get("subtotal", unit_price * qty) or 0)
+
+            if qty > 1:
+                lines.append(f"• {name} : 단가 {unit_price:,}원 × {qty}개 = {subtotal:,}원")
+            else:
+                lines.append(f"• {name} : {unit_price:,}원")
+    else:
+        raw = (
+            history_item.get("services_full")
+            or history_item.get("services_raw")
+            or history_item.get("services", "-")
+        )
+        if not raw or raw == "-":
+            return "-"
+        parts = [p.strip() for p in raw.split(",") if p.strip() and p.strip() != "..."]
+        lines = [f"• {p}" for p in parts] if parts else [raw]
+
+    total_amt = history_item.get("amount")
+    if total_amt is not None and str(total_amt) != "":
+        lines.append("──────────────────")
+        lines.append(f"총 결제 금액 : {total_amt}원")
+
+    return "\n".join(lines)
+
+
 class CustomAlertDialog(_BaseCustomAlertDialog):
     """기존 최소 너비(480px)를 유지하는 알림/안내 팝업 래퍼"""
 
@@ -27,8 +62,279 @@ class CustomAlertDialog(_BaseCustomAlertDialog):
         super().__init__(title, message, parent=parent, min_width=min_width)
 
 
+class CustomerPaymentHistoryModal(QDialog):
+    """[전체 보기] 또는 행 클릭 시 좌측 목록 / 우측 영수증 상세를 보여주는 마스터-디테일 팝업"""
+
+    def __init__(self, customer_name: str, history: list, initial_row: int = 0, parent=None):
+        super().__init__(parent)
+        self.history = history or []
+        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.resize(820, 480)
+
+        outer_layout = QVBoxLayout(self)
+        outer_layout.setContentsMargins(5, 5, 5, 5)
+
+        container = QFrame(self)
+        container.setStyleSheet(Styles.MODAL_CONTAINER_BOLD)
+        c_layout = QVBoxLayout(container)
+        c_layout.setContentsMargins(20, 18, 20, 20)
+        c_layout.setSpacing(12)
+
+        # 상단 타이틀 바
+        top_bar = QHBoxLayout()
+        lbl_title = QLabel(f"{customer_name} 님의 전체 결제 내역 ({len(self.history)}건)", container)
+        lbl_title.setFont(QFont("Inter", 14, QFont.Bold))
+        lbl_title.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
+
+        btn_close = QPushButton("✕", container)
+        btn_close.setFixedSize(28, 28)
+        btn_close.setCursor(Qt.PointingHandCursor)
+        btn_close.setFont(QFont("Inter", 13, QFont.Bold))
+        btn_close.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {Colors.TEXT_DARK}; border: none; }}
+            QPushButton:hover {{ color: {Colors.DANGER_SOFT}; }}
+        """)
+        btn_close.clicked.connect(self.reject)
+
+        top_bar.addWidget(lbl_title, 1)
+        top_bar.addWidget(btn_close)
+        c_layout.addLayout(top_bar)
+
+        # 본문: 좌측(목록) + 우측(영수증 상세)
+        body_layout = QHBoxLayout()
+        body_layout.setSpacing(14)
+
+        # --- 좌측 결제 목록 테이블 ---
+        table_container = QFrame(container)
+        table_container.setStyleSheet(f"""
+            QFrame {{
+                background-color: {Colors.WHITE};
+                border: none;
+                border-radius: 6px;
+            }}
+        """)
+        table_container.setAttribute(Qt.WA_StyledBackground, True)
+        t_layout = QVBoxLayout(table_container)
+        t_layout.setContentsMargins(0, 0, 0, 0)
+        t_layout.setSpacing(0)
+
+        self.table = QTableWidget(table_container)
+        header = RoundedHeader(Qt.Horizontal, self.table)
+        header.setFixedHeight(36)
+        header.setStyleSheet("QHeaderView { border: none; background: transparent; }")
+        self.table.setHorizontalHeader(header)
+        self.table.setColumnCount(4)
+        self.table.setHorizontalHeaderLabels(["결제일", "시술명", "결제금액", "디자이너"])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setShowGrid(False)
+        self.table.setFocusPolicy(Qt.NoFocus)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.table.setStyleSheet(f"""
+            QTableWidget {{
+                background-color: {Colors.WHITE};
+                border: 1px solid {Colors.BORDER};
+                border-top: none;
+                border-radius: 6px;
+                font-size: 13px;
+                color: {Colors.TEXT_MAIN};
+                outline: none;
+            }}
+            QTableWidget::item {{
+                border-bottom: 1px solid {Colors.BORDER_LIGHT};
+                padding: 6px;
+            }}
+            QTableWidget::item:selected {{
+                background-color: {Colors.SELECTED_BG};
+                color: {Colors.TEXT_MAIN};
+                font-weight: bold;
+            }}
+        """)
+        self.table.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_BOTH_8PX)
+
+        self.table.setRowCount(len(self.history))
+        for row, h in enumerate(self.history):
+            it_date = QTableWidgetItem(h.get("visit_date", "-"))
+            it_date.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(row, 0, it_date)
+
+            it_svc = QTableWidgetItem(h.get("services", "-"))
+            it_svc.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(row, 1, it_svc)
+
+            it_amt = QTableWidgetItem(f"{h.get('amount', '0')}원")
+            it_amt.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(row, 2, it_amt)
+
+            it_des = QTableWidgetItem(h.get("designer", "-"))
+            it_des.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(row, 3, it_des)
+
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Fixed)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Fixed)
+        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Fixed)
+        self.table.setColumnWidth(0, 98)
+        self.table.setColumnWidth(2, 88)
+        self.table.setColumnWidth(3, 76)
+
+        self.table.itemSelectionChanged.connect(self._on_row_selected)
+        t_layout.addWidget(self.table)
+        body_layout.addWidget(table_container, 6)
+
+        # --- 우측 영수증 상세 패널 ---
+        self.detail_panel = QFrame(container)
+        self.detail_panel.setFixedWidth(280)
+        self.detail_panel.setStyleSheet(f"""
+            QFrame {{
+                background-color: {Colors.INPUT_BG};
+                border: 1.5px solid {Colors.BORDER_MID};
+                border-radius: 8px;
+            }}
+        """)
+        self.detail_panel.setAttribute(Qt.WA_StyledBackground, True)
+        d_layout = QVBoxLayout(self.detail_panel)
+        d_layout.setContentsMargins(16, 16, 16, 16)
+        d_layout.setSpacing(10)
+
+        lbl_d_title = QLabel("결제 상세 (영수증)", self.detail_panel)
+        lbl_d_title.setFont(QFont("Inter", 12, QFont.Bold))
+        lbl_d_title.setStyleSheet(f"color: {Colors.PRIMARY}; border: none; background: transparent;")
+        d_layout.addWidget(lbl_d_title)
+
+        self.lbl_detail_meta = QLabel("내역을 선택해 주세요.", self.detail_panel)
+        self.lbl_detail_meta.setFont(QFont("Inter", 10))
+        self.lbl_detail_meta.setStyleSheet(f"color: {Colors.TEXT_SUB}; border: none; background: transparent;")
+        d_layout.addWidget(self.lbl_detail_meta)
+
+        divider_top = QFrame(self.detail_panel)
+        divider_top.setFixedHeight(1)
+        divider_top.setStyleSheet(f"background-color: {Colors.BORDER_MID}; border: none;")
+        d_layout.addWidget(divider_top)
+
+        # 시술 항목 스크롤 영역
+        detail_scroll = QScrollArea(self.detail_panel)
+        detail_scroll.setWidgetResizable(True)
+        detail_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        detail_scroll.setStyleSheet(f"""
+            QScrollArea {{
+                border: none;
+                background: transparent;
+            }}
+            {Styles.SCROLLBAR_BOTH_8PX}
+        """)
+        self.detail_items_widget = QWidget()
+        self.detail_items_widget.setStyleSheet("background: transparent; border: none;")
+        self.detail_items_layout = QVBoxLayout(self.detail_items_widget)
+        self.detail_items_layout.setContentsMargins(0, 2, 2, 2)
+        self.detail_items_layout.setSpacing(8)
+        self.detail_items_layout.setAlignment(Qt.AlignTop)
+        detail_scroll.setWidget(self.detail_items_widget)
+        d_layout.addWidget(detail_scroll, 1)
+
+        divider_bot = QFrame(self.detail_panel)
+        divider_bot.setFixedHeight(1)
+        divider_bot.setStyleSheet(f"background-color: {Colors.BORDER_MID}; border: none;")
+        d_layout.addWidget(divider_bot)
+
+        # 총 결제 금액 요약
+        total_row = QHBoxLayout()
+        lbl_t = QLabel("총 결제 금액", self.detail_panel)
+        lbl_t.setFont(QFont("Inter", 11, QFont.Bold))
+        lbl_t.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
+        self.lbl_detail_total = QLabel("0원", self.detail_panel)
+        self.lbl_detail_total.setFont(QFont("Inter", 14, QFont.Bold))
+        self.lbl_detail_total.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.lbl_detail_total.setStyleSheet(f"color: {Colors.PRIMARY}; border: none; background: transparent;")
+        total_row.addWidget(lbl_t)
+        total_row.addWidget(self.lbl_detail_total, 1)
+        d_layout.addLayout(total_row)
+
+        body_layout.addWidget(self.detail_panel)
+        c_layout.addLayout(body_layout, 1)
+        outer_layout.addWidget(container)
+
+        # 초기 행 자동 선택
+        if self.history:
+            target_row = max(0, min(initial_row, len(self.history) - 1))
+            self.table.selectRow(target_row)
+            self._render_detail(self.history[target_row])
+
+    def _on_row_selected(self):
+        row = self.table.currentRow()
+        if 0 <= row < len(self.history):
+            self._render_detail(self.history[row])
+
+    def _render_detail(self, history_item: dict):
+        v_date = history_item.get("visit_date", "-")
+        designer = history_item.get("designer", "-")
+        total_amt = history_item.get("amount", "0")
+
+        self.lbl_detail_meta.setText(f"결제일: {v_date}  |  담당: {designer}")
+        self.lbl_detail_total.setText(f"{total_amt}원")
+
+        # 기존 항목 위젯 정리
+        while self.detail_items_layout.count():
+            child = self.detail_items_layout.takeAt(0)
+            if child.widget():
+                child.widget().deleteLater()
+
+        items = history_item.get("service_items") or []
+        if not items:
+            lbl_empty = QLabel(history_item.get("services", "-"), self.detail_items_widget)
+            lbl_empty.setWordWrap(True)
+            lbl_empty.setFont(QFont("Inter", 11))
+            lbl_empty.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
+            self.detail_items_layout.addWidget(lbl_empty)
+            return
+
+        for item in items:
+            name = item.get("name", "-")
+            qty = int(item.get("qty", 1) or 1)
+            unit_price = int(item.get("unit_price", 0) or 0)
+            subtotal = int(item.get("subtotal", unit_price * qty) or 0)
+
+            card = QFrame(self.detail_items_widget)
+            card.setStyleSheet(f"""
+                QFrame {{
+                    background-color: {Colors.WHITE};
+                    border: 1px solid {Colors.BORDER_LIGHT};
+                    border-radius: 6px;
+                }}
+            """)
+            card_l = QVBoxLayout(card)
+            card_l.setContentsMargins(10, 8, 10, 8)
+            card_l.setSpacing(2)
+
+            top_r = QHBoxLayout()
+            lbl_name = QLabel(name, card)
+            lbl_name.setFont(QFont("Inter", 10, QFont.Bold))
+            lbl_name.setWordWrap(True)
+            lbl_name.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
+
+            lbl_sub = QLabel(f"{subtotal:,}원", card)
+            lbl_sub.setFont(QFont("Inter", 10, QFont.Bold))
+            lbl_sub.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            lbl_sub.setStyleSheet(f"color: {Colors.TEXT_MAIN}; border: none; background: transparent;")
+
+            top_r.addWidget(lbl_name, 1)
+            top_r.addWidget(lbl_sub)
+            card_l.addLayout(top_r)
+
+            calc_text = f"단가 {unit_price:,}원 × {qty}개" if qty > 1 else f"단가 {unit_price:,}원"
+            lbl_calc = QLabel(calc_text, card)
+            lbl_calc.setFont(QFont("Inter", 9))
+            lbl_calc.setStyleSheet(f"color: {Colors.TEXT_SUB}; border: none; background: transparent;")
+            card_l.addWidget(lbl_calc)
+
+            self.detail_items_layout.addWidget(card)
+
+
 class ServiceMenuButton(QPushButton):
-    """고정 비율 그리드에서 길이가 긴 시술명을 말줄임(…) 처리하고 툴팁으로 전체 이름을 보여주는 버튼"""
+    """고정 비율 그리드에서 길이가 긴 시술명을 말줄임(…) 처리하는 메뉴 버튼"""
 
     def __init__(self, service: dict, is_prepaid: bool = False, parent=None):
         super().__init__(parent)
@@ -68,11 +374,9 @@ class ServiceMenuButton(QPushButton):
         if is_prepaid:
             charge_amt = service.get("prepaid_charge_amount", self.price)
             sub_text = f"{self.price:,}원 (적립 {charge_amt:,})"
-            tooltip_text = f"{self.full_name}\n결제 금액: {self.price:,}원\n적립 금액: {charge_amt:,}원"
         else:
             dur = service.get("duration_minutes", 30)
             sub_text = f"{self.price:,}원 ({dur}분)"
-            tooltip_text = f"{self.full_name}\n시술 가격: {self.price:,}원\n시술 시간: {dur}분"
 
         self.lbl_sub = QLabel(sub_text, self)
         self.lbl_sub.setAlignment(Qt.AlignCenter)
@@ -83,7 +387,6 @@ class ServiceMenuButton(QPushButton):
         layout.addWidget(self.lbl_name)
         layout.addWidget(self.lbl_sub)
 
-        self.setToolTip(tooltip_text)
         self._update_elided_name()
 
     def _update_elided_name(self):
@@ -350,6 +653,34 @@ class QuantityControlWidget(QWidget):
         layout.addWidget(btn_minus)
 
 
+class CartCellEditDelegate(QStyledItemDelegate):
+    """단가/수량 클릭 시 기존 값을 그대로 표시하고 전체 선택해 바로 수정할 수 있는 에디터"""
+
+    def createEditor(self, parent, option, index):
+        editor = QLineEdit(parent)
+        editor.setAlignment(Qt.AlignCenter)
+        editor.setStyleSheet(f"""
+            QLineEdit {{
+                background-color: {Colors.WHITE};
+                color: {Colors.TEXT_MAIN};
+                border: 2px solid {Colors.PRIMARY};
+                border-radius: 4px;
+                padding: 2px;
+                font-size: 13px;
+                font-weight: bold;
+            }}
+        """)
+        return editor
+
+    def setEditorData(self, editor, index):
+        value = str(index.model().data(index, Qt.EditRole) or "")
+        editor.setText(value.replace(",", "").strip())
+        QTimer.singleShot(0, editor.selectAll)
+
+    def setModelData(self, editor, model, index):
+        model.setData(index, editor.text().strip(), Qt.EditRole)
+
+
 class SalesRegistrationView(QWidget):
     """매출 등록 메인 뷰 (선결제 잔액 · 일반 포인트 독립 차감 및 [결제하기] 수단 선택 모달 지원)"""
 
@@ -371,6 +702,7 @@ class SalesRegistrationView(QWidget):
         self.remaining_amount = 0
         self.payments_history = []
         self._sms_workers = []
+        self._current_customer_history = []
 
         self.setup_ui()
         self.load_customer_list()
@@ -674,13 +1006,13 @@ class SalesRegistrationView(QWidget):
         ctrl_layout.addWidget(widget_dur, 22)
         left_outer_layout.addWidget(ctrl_frame)
 
-        # 2. 고객 정보 박스 (이름 / 전화번호 / 메모)
+        # 2. 고객 정보 박스 (이름 / 전화번호 / 메모 / 최근 결제 내역)
         c_inner = QFrame(left_sales_outer)
         c_inner.setStyleSheet(Styles.PANEL_INNER)
         c_inner.setAttribute(Qt.WA_StyledBackground, True)
         ci_layout = QVBoxLayout(c_inner)
         ci_layout.setContentsMargins(14, 10, 14, 10)
-        ci_layout.setSpacing(8)
+        ci_layout.setSpacing(6)
 
         row_qss = f"""
             QFrame {{
@@ -734,7 +1066,8 @@ class SalesRegistrationView(QWidget):
         self.txt_info_memo = QTextEdit(c_inner)
         self.txt_info_memo.setPlaceholderText("특이사항 및 메모 입력")
         self.txt_info_memo.setFont(QFont("Inter", 10, QFont.Bold))
-        self.txt_info_memo.setMinimumHeight(55)
+        self.txt_info_memo.setMinimumHeight(48)
+        self.txt_info_memo.setMaximumHeight(90)
         self.txt_info_memo.setStyleSheet(f"""
             QTextEdit {{
                 background-color: {Colors.INPUT_BG};
@@ -751,6 +1084,126 @@ class SalesRegistrationView(QWidget):
         """)
         self.txt_info_memo.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_BOTH_8PX)
         ci_layout.addWidget(self.txt_info_memo, 1)
+
+        # 최근 결제 내역 헤더 + [전체 보기] 버튼
+        h_hist_bar = QHBoxLayout()
+        h_hist_bar.setContentsMargins(0, 2, 0, 0)
+        lbl_hist_title = QLabel("최근 결제 내역 :", c_inner)
+        lbl_hist_title.setFont(QFont("Inter", 10, QFont.Bold))
+        lbl_hist_title.setStyleSheet(f"border: none; background: transparent; color: {Colors.TEXT_MAIN}; font-weight: bold;")
+
+        self.btn_all_history = QPushButton("전체 보기", c_inner)
+        self.btn_all_history.setFixedHeight(22)
+        self.btn_all_history.setCursor(Qt.PointingHandCursor)
+        self.btn_all_history.setFont(QFont("Inter", 8, QFont.Bold))
+        self.btn_all_history.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {Colors.PRIMARY};
+                color: {Colors.WHITE};
+                border: none;
+                border-radius: 4px;
+                padding: 0px 8px;
+            }}
+            QPushButton:hover {{
+                background-color: {Colors.PRIMARY_HOVER};
+            }}
+        """)
+        self.btn_all_history.clicked.connect(lambda: self.open_all_history_modal(initial_row=0))
+
+        h_hist_bar.addWidget(lbl_hist_title)
+        h_hist_bar.addStretch(1)
+        h_hist_bar.addWidget(self.btn_all_history)
+        ci_layout.addLayout(h_hist_bar)
+
+        # 최근 결제 내역 요약 테이블 컨테이너
+        recent_hist_container = QFrame(c_inner)
+        recent_hist_container.setStyleSheet(f"""
+            QFrame {{
+                border: 1.5px solid {Colors.BORDER_MID};
+                border-radius: 6px;
+                background-color: {Colors.INPUT_BG};
+                padding: 0px;
+            }}
+        """)
+        recent_hist_container.setAttribute(Qt.WA_StyledBackground, True)
+        rh_layout = QVBoxLayout(recent_hist_container)
+        rh_layout.setContentsMargins(0, 0, 0, 0)
+        rh_layout.setSpacing(0)
+
+        # 최근 결제 내역 요약 테이블 (최대 5건)
+        self.recent_history_table = QTableWidget(recent_hist_container)
+
+        recent_header = RoundedHeader(Qt.Horizontal, self.recent_history_table)
+        recent_header.setFixedHeight(26)
+        recent_header.setStyleSheet(f"""
+            QHeaderView {{
+                background-color: {Colors.PRIMARY};
+                border: none;
+                border-top-left-radius: 5px;
+                border-top-right-radius: 5px;
+                margin: 0px;
+                padding: 0px;
+            }}
+            QHeaderView::section {{
+                background-color: {Colors.PRIMARY};
+                color: {Colors.WHITE};
+                border: none;
+                font-weight: bold;
+            }}
+        """)
+        self.recent_history_table.setHorizontalHeader(recent_header)
+
+        self.recent_history_table.setColumnCount(3)
+        self.recent_history_table.setHorizontalHeaderLabels(["날짜", "시술명", "금액"])
+        self.recent_history_table.verticalHeader().setVisible(False)
+        self.recent_history_table.verticalHeader().setDefaultSectionSize(26)
+        self.recent_history_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.recent_history_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.recent_history_table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.recent_history_table.setShowGrid(False)
+        self.recent_history_table.setFocusPolicy(Qt.NoFocus)
+        self.recent_history_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.recent_history_table.setMinimumHeight(90)
+        self.recent_history_table.setStyleSheet(f"""
+            QTableWidget {{
+                background-color: transparent;
+                border: none;
+                border-radius: 6px;
+                margin: 0px;
+                padding: 0px;
+                font-size: 11px;
+                color: {Colors.TEXT_MAIN};
+                outline: none;
+            }}
+            QTableWidget::item {{
+                border-bottom: 1px solid {Colors.BORDER_LIGHT};
+                padding: 2px 4px;
+            }}
+            QTableWidget::item:selected {{
+                background-color: {Colors.SELECTED_BG};
+                color: {Colors.TEXT_MAIN};
+                font-weight: bold;
+            }}
+            QToolTip {{
+                background-color: {Colors.WHITE};
+                color: {Colors.TEXT_MAIN};
+                border: 1px solid {Colors.PRIMARY};
+                padding: 6px;
+                font-size: 12px;
+            }}
+        """)
+        self.recent_history_table.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_BOTH_8PX)
+        self.recent_history_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Fixed)
+        self.recent_history_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.recent_history_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Fixed)
+        self.recent_history_table.setColumnWidth(0, 82)  # 2026-12-19 전체 표시
+        self.recent_history_table.setColumnWidth(2, 72)  # 금액
+        self.recent_history_table.cellClicked.connect(
+            lambda row, _col: self.open_all_history_modal(initial_row=row)
+        )
+
+        rh_layout.addWidget(self.recent_history_table)
+        ci_layout.addWidget(recent_hist_container, 1)
 
         left_outer_layout.addWidget(c_inner, 1)
 
@@ -1069,6 +1522,8 @@ class SalesRegistrationView(QWidget):
         self.cart_table.verticalHeader().setDefaultSectionSize(40)
         self.cart_table.setShowGrid(False)
         self.cart_table.setFocusPolicy(Qt.NoFocus)
+        self.cart_table.setSelectionMode(QAbstractItemView.NoSelection)
+        self.cart_table.setEditTriggers(QAbstractItemView.CurrentChanged | QAbstractItemView.SelectedClicked)
         self.cart_table.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.cart_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
@@ -1087,10 +1542,13 @@ class SalesRegistrationView(QWidget):
         """)
         self.cart_table.verticalScrollBar().setStyleSheet(Styles.SCROLLBAR_BOTH_8PX)
         self.cart_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.cart_table.setItemDelegateForColumn(1, CartCellEditDelegate(self.cart_table))
+        self.cart_table.setItemDelegateForColumn(2, CartCellEditDelegate(self.cart_table))
+        self.cart_table.cellClicked.connect(self.on_cart_cell_clicked)
         self.cart_table.itemChanged.connect(self.on_cart_cell_changed)
         cart_i_layout.addWidget(self.cart_table, 1)
 
-        lbl_cart_tip = QLabel("* 단가와 수량은 더블클릭 후 키보드로 수정할 수 있습니다 *", cart_inner)
+        lbl_cart_tip = QLabel("* 단가와 수량은 클릭 후 키보드로 수정할 수 있습니다 *", cart_inner)
         lbl_cart_tip.setFont(QFont("Inter", 11, QFont.Bold))
         lbl_cart_tip.setStyleSheet(f"color: {Colors.DANGER_SOFT}; background: transparent;")
         lbl_cart_tip.setAlignment(Qt.AlignCenter)
@@ -1132,7 +1590,7 @@ class SalesRegistrationView(QWidget):
         )
 
     # -------------------------------------------------------------
-    # 고객 목록 / 메뉴 / 디자이너 로딩
+    # 고객 목록 / 메뉴 / 디자이너 / 최근 결제 내역 로딩
     # -------------------------------------------------------------
     def confirm_and_clear_selection(self):
         """뒤로가기 클릭 시 취소 확인 팝업 노출"""
@@ -1221,7 +1679,6 @@ class SalesRegistrationView(QWidget):
             elided_cat = fm.elidedText(cat_name, Qt.ElideRight, 80)
             btn = QPushButton(elided_cat, self)
             btn.setProperty("full_cat_name", cat_name)
-            btn.setToolTip(cat_name)
             btn.setFixedSize(95, 50)
             btn.setCursor(Qt.PointingHandCursor)
             btn.setFont(QFont("Inter", 11, QFont.Bold))
@@ -1265,6 +1722,57 @@ class SalesRegistrationView(QWidget):
             btn.clicked.connect(lambda _, item=svc, cat=category_name: self.add_to_cart(item, cat))
             self.service_grid_layout.addWidget(btn, row, col)
 
+    def load_customer_recent_history(self, customer_id: int):
+        """선택된 고객의 최근 결제 내역(최대 5건)을 좌측 요약 테이블에 로드"""
+        self._current_customer_history = self.db_manager.get_customer_visit_history(customer_id)
+        recent = self._current_customer_history[:5]
+
+        self.recent_history_table.setRowCount(0)
+        if not recent:
+            self.recent_history_table.setRowCount(1)
+            it_empty = QTableWidgetItem("결제 내역 없음")
+            it_empty.setTextAlignment(Qt.AlignCenter)
+            self.recent_history_table.setSpan(0, 0, 1, 3)
+            self.recent_history_table.setItem(0, 0, it_empty)
+            return
+
+        self.recent_history_table.clearSpans()
+        self.recent_history_table.setRowCount(len(recent))
+        for row, h in enumerate(recent):
+            full_date = h.get("visit_date", "-")
+            it_date = QTableWidgetItem(full_date)
+            it_date.setToolTip(full_date)
+            it_date.setTextAlignment(Qt.AlignCenter)
+            self.recent_history_table.setItem(row, 0, it_date)
+
+            svc_text = h.get("services", "-")
+            svc_tooltip = format_services_tooltip(h)
+            it_svc = QTableWidgetItem(svc_text)
+            it_svc.setToolTip(svc_tooltip)
+            it_svc.setTextAlignment(Qt.AlignCenter)
+            self.recent_history_table.setItem(row, 1, it_svc)
+
+            it_amt = QTableWidgetItem(f"{h.get('amount', '0')}원")
+            it_amt.setToolTip(svc_tooltip)
+            it_amt.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            self.recent_history_table.setItem(row, 2, it_amt)
+
+    def open_all_history_modal(self, initial_row: int = 0):
+        """[전체 보기] 또는 요약 행 클릭 시 고객의 전체 결제 내역 마스터-디테일 팝업 노출"""
+        if not self.selected_customer:
+            return
+        history = getattr(self, "_current_customer_history", None)
+        if history is None:
+            history = self.db_manager.get_customer_visit_history(self.selected_customer["id"])
+        if not history:
+            return
+        CustomerPaymentHistoryModal(
+            self.selected_customer.get("name", ""),
+            history,
+            initial_row=initial_row,
+            parent=self,
+        ).exec()
+
     def on_customer_selected(self):
         selected_items = self.cust_table.selectedItems()
         if not selected_items:
@@ -1280,6 +1788,7 @@ class SalesRegistrationView(QWidget):
             self.lbl_info_name.setText(self.selected_customer["name"])
             self.lbl_info_phone.setText(self.selected_customer["phone"])
             self.txt_info_memo.setPlainText(self.selected_customer.get("memo", "") or "")
+            self.load_customer_recent_history(self.selected_customer["id"])
 
             avail_prepaid = self.selected_customer.get("prepaid_balance", 0)
             avail_point = self.selected_customer.get("point", 0)
@@ -1301,6 +1810,8 @@ class SalesRegistrationView(QWidget):
             self.pending_reservation_id = None
 
         self.selected_customer = None
+        self._current_customer_history = []
+        self.recent_history_table.setRowCount(0)
         self.cust_table.clearSelection()
         self.cart_items.clear()
         self.payments_history.clear()
@@ -1515,6 +2026,13 @@ class SalesRegistrationView(QWidget):
                 break
         self.update_cart_table(update_duration=True)
 
+    def on_cart_cell_clicked(self, row: int, col: int):
+        """단가(1열), 수량(2열)만 한 번 클릭해도 바로 수정 모드로 진입"""
+        if col in (1, 2):
+            item = self.cart_table.item(row, col)
+            if item is not None:
+                self.cart_table.editItem(item)
+
     def on_cart_cell_changed(self, item: QTableWidgetItem):
         row = item.row()
         col = item.column()
@@ -1550,7 +2068,7 @@ class SalesRegistrationView(QWidget):
 
             it_name = QTableWidgetItem(item["name"])
             it_name.setToolTip(item["name"])
-            it_name.setFlags(it_name.flags() & ~Qt.ItemIsEditable)
+            it_name.setFlags(Qt.ItemIsEnabled)  # 선택·편집 불가
             it_name.setTextAlignment(Qt.AlignCenter)
             self.cart_table.setItem(row, 0, it_name)
 
@@ -1563,7 +2081,7 @@ class SalesRegistrationView(QWidget):
             self.cart_table.setItem(row, 2, it_qty)
 
             it_total = QTableWidgetItem(f"{line_total:,}")
-            it_total.setFlags(it_total.flags() & ~Qt.ItemIsEditable)
+            it_total.setFlags(Qt.ItemIsEnabled)  # 선택·편집 불가
             it_total.setTextAlignment(Qt.AlignCenter)
             self.cart_table.setItem(row, 3, it_total)
 
@@ -1890,6 +2408,7 @@ class SalesRegistrationView(QWidget):
 
         combined_memo = payload.get("memo") or self.selected_customer.get("memo", "") or ""
         self.txt_info_memo.setPlainText(combined_memo)
+        self.load_customer_recent_history(self.selected_customer["id"])
 
         avail_prepaid = self.selected_customer.get("prepaid_balance", 0)
         avail_point = self.selected_customer.get("point", 0)

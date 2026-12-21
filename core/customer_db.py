@@ -239,7 +239,7 @@ class CustomerDBMixin:
             conn.close()
 
     def get_customer_visit_history(self, customer_id: int):
-        """특정 고객 방문 이력 및 시술 항목별 선택 수량 조회"""
+        """특정 고객 방문 이력 및 시술 항목별 선택 수량·결제 단가·소계 조회"""
         conn = self.get_connection()
         cursor = conn.cursor()
         try:
@@ -260,12 +260,16 @@ class CustomerDBMixin:
 
             history = []
             for v_id, c_name, v_date, total_amt, d_name in rows:
+                # 같은 시술이라도 단가를 다르게 결제했을 수 있으므로 (시술ID, 단가) 기준으로 그룹화
                 cursor.execute("""
-                    SELECT s.name, SUM(COALESCE(vs.quantity, 1)) AS cnt
+                    SELECT
+                        s.name,
+                        COALESCE(vs.price, s.price, 0) AS unit_price,
+                        SUM(COALESCE(vs.quantity, 1)) AS cnt
                     FROM visit_service vs
                     JOIN service s ON vs.service_id = s.id
                     WHERE vs.visit_id = ?
-                    GROUP BY s.id
+                    GROUP BY s.id, COALESCE(vs.price, s.price, 0)
                     ORDER BY cnt DESC, s.name ASC
                 """, (v_id,))
                 svc_rows = cursor.fetchall()
@@ -273,8 +277,19 @@ class CustomerDBMixin:
                 if svc_rows:
                     svc_list_str = []
                     details_list = []
-                    for name, cnt in svc_rows:
+                    service_items = []
+                    for name, unit_price, cnt in svc_rows:
+                        unit_price = int(unit_price or 0)
+                        cnt = int(cnt or 1)
+                        subtotal = unit_price * cnt
+
                         details_list.append({"name": name, "count": cnt})
+                        service_items.append({
+                            "name": name,
+                            "unit_price": unit_price,
+                            "qty": cnt,
+                            "subtotal": subtotal,
+                        })
                         if cnt > 1:
                             svc_list_str.append(f"{name} ({cnt}개)")
                         else:
@@ -283,6 +298,7 @@ class CustomerDBMixin:
                 else:
                     services_str = "-"
                     details_list = []
+                    service_items = []
 
                 history.append({
                     "visit_id": v_id,
@@ -291,7 +307,8 @@ class CustomerDBMixin:
                     "amount": f"{total_amt:,}",
                     "services": services_str,
                     "designer": d_name,
-                    "service_details": details_list
+                    "service_details": details_list,
+                    "service_items": service_items,
                 })
             return history
         except Exception as e:
