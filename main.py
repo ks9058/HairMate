@@ -2,9 +2,29 @@ import sys
 import os
 import ctypes
 import traceback
+from pathlib import Path
 from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt
+
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    load_dotenv = None
+
+
+def _load_env_file():
+    """실행 시 .env 파일을 찾아 환경변수로 로드 (소스 실행 및 PyInstaller 모두 지원)"""
+    if load_dotenv is None:
+        return
+    base_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+    env_path = base_dir / ".env"
+    if env_path.is_file():
+        load_dotenv(dotenv_path=env_path, override=False)
+
+
+_load_env_file()
+
 from ui.login_view import LoginView
 from ui.main_window import MainWindow
 from core.db_manager import DBManager
@@ -54,7 +74,7 @@ class AppController:
 def main():
     sys.excepthook = global_excepthook
     os.environ["QT_AUTO_SCREEN_SCALE_FACTOR"] = "1"
-    
+
     db_mgr = DBManager()
     db_mgr.init_db()
 
@@ -79,7 +99,7 @@ def main():
     app_icon = QIcon(icon_path)
     if not app_icon.isNull():
         app.setWindowIcon(app_icon)
-    
+
     # 기본 폰트를 Inter로 설정 (시스템 미설치 시 맑은 고딕 대체)
     font = app.font()
     font.setFamily("Inter")

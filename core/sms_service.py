@@ -1,11 +1,13 @@
 import hashlib
 import hmac
+import os
 import re
 import secrets
 from datetime import datetime, timezone
 import requests
 from PySide6.QtCore import QThread, Signal
 
+DEFAULT_RELAY_URL = "http://54.79.199.118"
 
 DEFAULT_TEMPLATES = {
     "use": (
@@ -42,6 +44,26 @@ DEFAULT_TEMPLATES = {
 }
 
 
+def resolve_relay_config(db_manager=None) -> tuple[str, str]:
+    """릴레이 URL과 인증키를 해결 (.env 우선, DB settings 폴백)"""
+    env_url = (os.getenv("SOLAPI_RELAY_URL") or "").strip()
+    db_url = (
+        (db_manager.get_setting("sms_relay_url", "") or "").strip()
+        if db_manager is not None
+        else ""
+    )
+    relay_url = (env_url or db_url or DEFAULT_RELAY_URL).rstrip("/")
+
+    env_key = (os.getenv("SOLAPI_RELAY_API_KEY") or "").strip()
+    db_key = (
+        (db_manager.get_setting("sms_relay_api_key", "") or "").strip()
+        if db_manager is not None
+        else ""
+    )
+    relay_api_key = env_key or db_key
+    return relay_url, relay_api_key
+
+
 def render_sms_template(template: str, context: dict) -> str:
     """템플릿 문구 변수 안전 치환"""
     result = template or ""
@@ -61,6 +83,7 @@ def build_prepaid_cancel_sms_payloads(db_manager, sale_data: dict) -> dict:
     if db_manager.get_setting("sms_enabled", default="1") != "1":
         return {"should_send": False}
 
+    relay_url, relay_api_key = resolve_relay_config(db_manager)
     api_key = db_manager.get_setting("sms_api_key", default="").strip()
     api_secret = db_manager.get_setting("sms_api_secret", default="").strip()
     sender_phone = db_manager.get_setting("sms_sender_phone", default="").strip()
@@ -70,7 +93,9 @@ def build_prepaid_cancel_sms_payloads(db_manager, sale_data: dict) -> dict:
     customer_name = sale_data.get("customer_name", "")
     customer_phone = (sale_data.get("customer_phone") or "").strip()
 
-    if not api_key or not api_secret or not sender_phone or not customer_phone:
+    has_relay = bool(relay_url and relay_api_key)
+    has_direct = bool(api_key and api_secret)
+    if (not has_relay and not has_direct) or not sender_phone or not customer_phone:
         return {"should_send": False}
     if customer_phone.startswith("000-0000-"):
         return {"should_send": False}
@@ -122,6 +147,8 @@ def build_prepaid_cancel_sms_payloads(db_manager, sale_data: dict) -> dict:
 
     return {
         "should_send": True,
+        "relay_url": relay_url,
+        "relay_api_key": relay_api_key,
         "api_key": api_key,
         "api_secret": api_secret,
         "sender_phone": sender_phone,
@@ -152,14 +179,26 @@ def _truncate_euckr_bytes(text: str, max_bytes: int = 40) -> str:
 
 
 class SmsService:
-    """솔라피(SOLAPI) REST API v4 연동 클래스"""
+    """솔라피(SOLAPI) REST API v4 연동 클래스 (릴레이 우선, 미설정 시 직접 호출)"""
     BASE_URL = "https://api.solapi.com"
-    ESTIMATED_UNIT_PRICE = 50  # 장문(LMS) 기준 건당 예상 단가 (원)
+    ESTIMATED_UNIT_PRICE = 50
 
-    def __init__(self, api_key: str, api_secret: str, sender_phone: str = ""):
+    def __init__(
+        self,
+        api_key: str = "",
+        api_secret: str = "",
+        sender_phone: str = "",
+        relay_url: str = "",
+        relay_api_key: str = "",
+        db_manager=None,
+    ):
         self.api_key = (api_key or "").strip()
         self.api_secret = (api_secret or "").strip()
         self.sender_phone = re.sub(r"[^0-9]", "", sender_phone or "")
+
+        resolved_url, resolved_key = resolve_relay_config(db_manager)
+        self.relay_url = (relay_url or "").strip().rstrip("/") or resolved_url
+        self.relay_api_key = (relay_api_key or "").strip() or resolved_key
 
     def _get_headers(self) -> dict:
         date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -177,8 +216,45 @@ class SmsService:
             "Content-Type": "application/json",
         }
 
+    def _relay_headers(self) -> dict:
+        headers = {"Content-Type": "application/json"}
+        if self.relay_api_key:
+            headers["X-API-KEY"] = self.relay_api_key
+        return headers
+
     def get_balance(self) -> tuple[bool, str, int]:
         """잔여 충전금(캐시 + 포인트) 조회 (LMS 기준 발송 가능 건수 계산)"""
+        if self.relay_url:
+            if not self.relay_api_key:
+                return False, ".env에 SOLAPI_RELAY_API_KEY가 설정되지 않았습니다.", 0
+            try:
+                res = requests.get(
+                    f"{self.relay_url}/balance",
+                    headers=self._relay_headers(),
+                    timeout=8,
+                )
+                data = res.json() if res.content else {}
+                upstream_status = int(data.get("status_code", res.status_code))
+                body = data.get("body", data) if isinstance(data, dict) else {}
+
+                if res.status_code == 200 and upstream_status == 200 and isinstance(body, dict):
+                    balance = int(body.get("balance", 0))
+                    point = int(body.get("point", 0))
+                    total = balance + point
+                    approx_count = total // self.ESTIMATED_UNIT_PRICE
+                    return True, f"{total:,}원 (LMS 기준 약 {approx_count:,}건 발송 가능)", total
+
+                err_msg = (
+                    data.get("detail")
+                    or (body.get("errorMessage") if isinstance(body, dict) else None)
+                    or f"릴레이 조회 실패 (HTTP {upstream_status})"
+                )
+                return False, err_msg, 0
+            except requests.Timeout:
+                return False, "릴레이 서버 요청 시간 초과", 0
+            except Exception as e:
+                return False, f"릴레이 연결 오류: {e}", 0
+
         if not self.api_key or not self.api_secret:
             return False, "API Key와 Secret을 먼저 입력하세요.", 0
 
@@ -207,8 +283,6 @@ class SmsService:
         clean_to = re.sub(r"[^0-9]", "", to_phone or "")
         if len(clean_to) < 10:
             return False, "수신자 휴대폰 번호가 올바르지 않습니다."
-        if not self.api_key or not self.api_secret:
-            return False, "API Key와 Secret이 설정되지 않았습니다."
         if len(self.sender_phone) < 8:
             return False, "등록된 발신번호가 올바르지 않습니다."
 
@@ -216,23 +290,66 @@ class SmsService:
         if not clean_text:
             return False, "발송할 문자 내용이 비어 있습니다."
 
-        message_data = {
-            "to": clean_to,
-            "from": self.sender_phone,
-            "text": clean_text,
-        }
-
-        # 90바이트 초과 장문(LMS)일 때 첫 줄을 제목(subject)으로 분리해 중복 및 잘림 방지
+        subject = ""
+        body_text = clean_text
         if get_euckr_byte_length(clean_text) > 90:
             lines = clean_text.split("\n", 1)
             first_line = lines[0].strip()
             rest_body = lines[1].strip() if len(lines) > 1 else ""
 
             if first_line and rest_body and get_euckr_byte_length(first_line) <= 40:
-                message_data["subject"] = first_line
-                message_data["text"] = rest_body
+                subject = first_line
+                body_text = rest_body
             else:
-                message_data["subject"] = _truncate_euckr_bytes(first_line or clean_text, 40)
+                subject = _truncate_euckr_bytes(first_line or clean_text, 40)
+
+        if self.relay_url:
+            if not self.relay_api_key:
+                return False, ".env에 SOLAPI_RELAY_API_KEY가 설정되지 않았습니다."
+
+            payload = {
+                "to": clean_to,
+                "from_number": self.sender_phone,
+                "text": body_text,
+            }
+            if subject:
+                payload["subject"] = subject
+
+            try:
+                res = requests.post(
+                    f"{self.relay_url}/sms/send",
+                    json=payload,
+                    headers=self._relay_headers(),
+                    timeout=10,
+                )
+                data = res.json() if res.content else {}
+                upstream_status = int(data.get("status_code", res.status_code))
+                body = data.get("body", data) if isinstance(data, dict) else {}
+
+                if res.status_code == 200 and upstream_status in (200, 201):
+                    return True, "문자가 릴레이를 통해 정상 발송되었습니다."
+
+                err_msg = (
+                    data.get("detail")
+                    or (body.get("errorMessage") if isinstance(body, dict) else None)
+                    or f"발송 실패 (HTTP {upstream_status})"
+                )
+                return False, err_msg
+            except requests.Timeout:
+                return False, "릴레이 서버 응답 시간 초과"
+            except Exception as e:
+                return False, f"릴레이 연결 실패: {e}"
+
+        if not self.api_key or not self.api_secret:
+            return False, "API Key와 Secret이 설정되지 않았습니다."
+
+        message_data = {
+            "to": clean_to,
+            "from": self.sender_phone,
+            "text": body_text,
+        }
+        if subject:
+            message_data["subject"] = subject
 
         payload = {"message": message_data}
         try:
@@ -257,13 +374,27 @@ class SmsBalanceWorker(QThread):
     """백그라운드 잔액 조회 워커"""
     finished_signal = Signal(bool, str, int)
 
-    def __init__(self, api_key: str, api_secret: str, parent=None):
+    def __init__(
+        self,
+        api_key: str = "",
+        api_secret: str = "",
+        relay_url: str = "",
+        relay_api_key: str = "",
+        parent=None,
+    ):
         super().__init__(parent)
         self.api_key = api_key
         self.api_secret = api_secret
+        self.relay_url = relay_url
+        self.relay_api_key = relay_api_key
 
     def run(self):
-        service = SmsService(self.api_key, self.api_secret)
+        service = SmsService(
+            api_key=self.api_key,
+            api_secret=self.api_secret,
+            relay_url=self.relay_url,
+            relay_api_key=self.relay_api_key,
+        )
         ok, msg, total = service.get_balance()
         self.finished_signal.emit(ok, msg, total)
 
@@ -272,15 +403,33 @@ class SmsSendWorker(QThread):
     """백그라운드 단건 문자 발송 워커"""
     finished_signal = Signal(bool, str)
 
-    def __init__(self, api_key: str, api_secret: str, sender_phone: str, to_phone: str, text: str, parent=None):
+    def __init__(
+        self,
+        api_key: str = "",
+        api_secret: str = "",
+        sender_phone: str = "",
+        to_phone: str = "",
+        text: str = "",
+        relay_url: str = "",
+        relay_api_key: str = "",
+        parent=None,
+    ):
         super().__init__(parent)
         self.api_key = api_key
         self.api_secret = api_secret
         self.sender_phone = sender_phone
         self.to_phone = to_phone
         self.text = text
+        self.relay_url = relay_url
+        self.relay_api_key = relay_api_key
 
     def run(self):
-        service = SmsService(self.api_key, self.api_secret, self.sender_phone)
+        service = SmsService(
+            api_key=self.api_key,
+            api_secret=self.api_secret,
+            sender_phone=self.sender_phone,
+            relay_url=self.relay_url,
+            relay_api_key=self.relay_api_key,
+        )
         ok, msg = service.send_sms(self.to_phone, self.text)
         self.finished_signal.emit(ok, msg)

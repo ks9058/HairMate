@@ -15,6 +15,7 @@ from core.sms_service import (
     DEFAULT_TEMPLATES,
     render_sms_template,
     get_euckr_byte_length,
+    resolve_relay_config,
     SmsBalanceWorker,
     SmsSendWorker,
 )
@@ -38,10 +39,9 @@ class DirtySaveButton(QPushButton):
         self.initStyleOption(option)
 
         base_text = option.text
-        option.text = ""  # 버튼 배경·테두리·hover 스타일만 먼저 렌더링
+        option.text = ""
         painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
 
-        # 기본 버튼 글자 중앙 정렬로 그리기
         rect = self.rect()
         fm = QFontMetrics(self.font())
         text_width = fm.horizontalAdvance(base_text)
@@ -51,7 +51,6 @@ class DirtySaveButton(QPushButton):
         painter.setPen(option.palette.color(QPalette.ColorRole.ButtonText))
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, base_text)
 
-        # 변경 사항이 있으면 글자 오른쪽 위에 빨간색 '*' 그리기
         if self._is_dirty:
             text_right_x = (rect.width() + text_width) / 2
             text_top_y = (rect.height() - text_height) / 2
@@ -241,7 +240,6 @@ class MessageManagementView(QWidget):
         main_layout.setContentsMargins(40, 26, 40, 28)
         main_layout.setSpacing(16)
 
-        # 상단 페이지 타이틀 (위치 및 글자 크기 통일)
         title_box = QVBoxLayout()
         title_box.setSpacing(6)
 
@@ -273,7 +271,7 @@ class MessageManagementView(QWidget):
         lbl_c1_title.setStyleSheet(f"color: {Colors.TEXT_SLATE}; border: none;")
         c1_layout.addWidget(lbl_c1_title)
 
-        # Row 0: 매장명 (상호명)
+        # Row 0: 매장명
         row_shop = QHBoxLayout()
         row_shop.setSpacing(10)
         lbl_r0 = self._form_label("매장명 (상호명)", card1)
@@ -310,12 +308,12 @@ class MessageManagementView(QWidget):
         row_toggle.addStretch()
         c1_layout.addLayout(row_toggle)
 
-        # Row 2: API Key
+        # Row 2: API Key (직접 호출 fallback용)
         row_key = QHBoxLayout()
         row_key.setSpacing(10)
         lbl_r2 = self._form_label("API Key (솔라피)", card1)
         self.input_api_key = QLineEdit(card1)
-        self.input_api_key.setPlaceholderText("sol_key_xxxxxxxxxxxxxxx")
+        self.input_api_key.setPlaceholderText("릴레이 미사용 시 직접 호출용")
         self.input_api_key.setFixedSize(320, 36)
         self.input_api_key.setStyleSheet(self._input_style())
         self.input_api_key.textChanged.connect(self._update_dirty_state)
@@ -332,12 +330,12 @@ class MessageManagementView(QWidget):
         row_key.addStretch()
         c1_layout.addLayout(row_key)
 
-        # Row 3: API Secret
+        # Row 3: API Secret (직접 호출 fallback용)
         row_secret = QHBoxLayout()
         row_secret.setSpacing(10)
         lbl_r3 = self._form_label("API Secret", card1)
         self.input_api_secret = QLineEdit(card1)
-        self.input_api_secret.setPlaceholderText("API Secret 키를 입력하세요")
+        self.input_api_secret.setPlaceholderText("릴레이 미사용 시 직접 호출용")
         self.input_api_secret.setEchoMode(QLineEdit.Password)
         self.input_api_secret.setFixedSize(320, 36)
         self.input_api_secret.setStyleSheet(self._input_style())
@@ -378,7 +376,6 @@ class MessageManagementView(QWidget):
         row_sender.addStretch()
         c1_layout.addLayout(row_sender)
 
-        # 하단 구분선 및 상태/포인트/저장 바
         divider1 = QFrame(card1)
         divider1.setFrameShape(QFrame.HLine)
         divider1.setStyleSheet(f"background-color: {Colors.SLATE_HOVER}; max-height: 1px; border: none;")
@@ -418,7 +415,7 @@ class MessageManagementView(QWidget):
         main_layout.addWidget(card1)
 
         # =====================================================================
-        # 카드 2: 문자 발송 템플릿 및 미리보기 (사용 / 충전 / 사용 취소 / 충전 취소)
+        # 카드 2: 문자 발송 템플릿 및 미리보기
         # =====================================================================
         card2 = self._create_card(content)
         c2_layout = QHBoxLayout(card2)
@@ -583,7 +580,7 @@ class MessageManagementView(QWidget):
 
     def _form_label(self, text: str, parent) -> QLabel:
         lbl = QLabel(text, parent)
-        lbl.setFixedWidth(185)
+        lbl.setFixedWidth(195)
         lbl.setFont(QFont("Inter", 10, QFont.Weight.Bold))
         lbl.setStyleSheet("color: #1E293B; border: none;")
         return lbl
@@ -792,9 +789,10 @@ class MessageManagementView(QWidget):
             self.lbl_byte_count.setStyleSheet("color: #D97706; border: none;")
 
     def load_settings(self):
-        """DB settings 테이블에서 매장명, 문자 설정 및 템플릿 불러오기"""
+        """DB settings 테이블에서 매장명, 문자 설정 및 템플릿 불러오기 (릴레이 설정은 .env 기준)"""
         shop_name = self.db_manager.get_setting("shop_name", "")
         enabled = self.db_manager.get_setting("sms_enabled", "1") == "1"
+        relay_url, _ = resolve_relay_config(self.db_manager)
         api_key = self.db_manager.get_setting("sms_api_key", "")
         api_secret = self.db_manager.get_setting("sms_api_secret", "")
         sender_phone = self.db_manager.get_setting("sms_sender_phone", "")
@@ -834,7 +832,7 @@ class MessageManagementView(QWidget):
         self._update_live_preview()
         self._sync_saved_snapshot()
 
-        if api_key and api_secret:
+        if relay_url or (api_key and api_secret):
             QTimer.singleShot(150, self.refresh_balance)
 
     def save_settings(self):
@@ -862,25 +860,38 @@ class MessageManagementView(QWidget):
             self.input_sender_phone.setText(clean_sender)
             self._sync_saved_snapshot()
             CustomAlertDialog("저장 완료", "매장 정보 및 문자 발송 설정이 DB에 안전하게 저장되었습니다.", self).exec()
-            if self.input_api_key.text().strip() and self.input_api_secret.text().strip():
-                self.refresh_balance()
+            self.refresh_balance()
         else:
             CustomAlertDialog("저장 오류", "설정 저장 중 일부 항목을 DB에 기록하지 못했습니다.", self).exec()
 
     def refresh_balance(self):
-        """솔라피 잔여 포인트 비동기 조회"""
+        """솔라피 잔여 포인트 비동기 조회 (.env 릴레이 설정 기준)"""
+        relay_url, relay_api_key = resolve_relay_config(self.db_manager)
         api_key = self.input_api_key.text().strip()
         api_secret = self.input_api_secret.text().strip()
-        if not api_key or not api_secret:
+
+        if not relay_url and (not api_key or not api_secret):
             self.lbl_api_status.setText("API 연동 상태: 키 미입력")
             self.lbl_api_status.setStyleSheet(f"color: {Colors.TEXT_SLATE_MUTED}; border: none;")
-            self.lbl_balance.setText("잔여 발송 포인트: API 키를 먼저 입력하세요")
+            self.lbl_balance.setText("잔여 발송 포인트: 릴레이 설정 또는 API 키를 확인하세요")
+            return
+
+        if relay_url and not relay_api_key:
+            self.lbl_api_status.setText("API 연동 상태: 릴레이 키 미설정")
+            self.lbl_api_status.setStyleSheet(f"color: {Colors.DANGER_RED}; border: none;")
+            self.lbl_balance.setText("잔여 발송 포인트: .env에 SOLAPI_RELAY_API_KEY를 설정하세요")
             return
 
         self.btn_refresh_balance.setEnabled(False)
         self.btn_refresh_balance.setText("조회 중...")
 
-        self._balance_worker = SmsBalanceWorker(api_key, api_secret, parent=self)
+        self._balance_worker = SmsBalanceWorker(
+            api_key=api_key,
+            api_secret=api_secret,
+            relay_url=relay_url,
+            relay_api_key=relay_api_key,
+            parent=self,
+        )
         self._balance_worker.finished_signal.connect(self._on_balance_result)
         self._balance_worker.start()
 
@@ -889,7 +900,9 @@ class MessageManagementView(QWidget):
         self.btn_refresh_balance.setText("↻ 잔액 새로고침")
 
         if ok:
-            self.lbl_api_status.setText("API 연동 상태: 정상 연결됨 (SOLAPI)")
+            relay_url, _ = resolve_relay_config(self.db_manager)
+            mode_label = "RELAY" if relay_url else "SOLAPI"
+            self.lbl_api_status.setText(f"API 연동 상태: 정상 연결됨 ({mode_label})")
             self.lbl_api_status.setStyleSheet(f"color: {Colors.PRIMARY}; border: none;")
             self.lbl_balance.setText(f"잔여 발송 포인트: {msg}")
         else:
@@ -905,10 +918,19 @@ class MessageManagementView(QWidget):
             self.input_test_phone.setFocus()
             return
 
+        relay_url, relay_api_key = resolve_relay_config(self.db_manager)
         api_key = self.input_api_key.text().strip()
         api_secret = self.input_api_secret.text().strip()
         sender_phone = self.input_sender_phone.text().strip()
         preview_text = self._build_sample_rendered_text()
+
+        if relay_url and not relay_api_key:
+            CustomAlertDialog(
+                "설정 확인",
+                ".env 파일에 SOLAPI_RELAY_API_KEY가 설정되어 있지 않습니다.",
+                self,
+            ).exec()
+            return
 
         self.btn_send_test.setEnabled(False)
         self.btn_send_test.setText("발송 중...")
@@ -919,6 +941,8 @@ class MessageManagementView(QWidget):
             sender_phone=sender_phone,
             to_phone=to_phone,
             text=preview_text,
+            relay_url=relay_url,
+            relay_api_key=relay_api_key,
             parent=self,
         )
         self._test_worker.finished_signal.connect(self._on_test_sms_result)
