@@ -455,7 +455,7 @@ class Styles:
             }}
             QCalendarWidget QWidget#qt_calendar_navigationbar {{
                 background-color: {Colors.PRIMARY};
-                min-height: 40px;
+                min-height: 44px;
                 border-top-left-radius: 8px;
                 border-top-right-radius: 8px;
                 border-bottom-left-radius: 0px;
@@ -468,18 +468,15 @@ class Styles:
                 background-color: transparent;
                 border: none;
                 margin: 2px;
-                padding: 4px 6px;
+                padding: 4px 8px;
+                min-width: 32px;
+                min-height: 28px;
             }}
             QCalendarWidget QToolButton#qt_calendar_monthbutton,
             QCalendarWidget QToolButton#qt_calendar_yearbutton {{
+                min-width: 76px;
+                padding-left: 8px;
                 padding-right: 18px;
-            }}
-            QCalendarWidget QToolButton#qt_calendar_monthbutton::menu-indicator,
-            QCalendarWidget QToolButton#qt_calendar_yearbutton::menu-indicator {{
-                subcontrol-origin: padding;
-                subcontrol-position: center right;
-                right: 4px;
-                top: 0px;
             }}
             QCalendarWidget QToolButton:hover {{
                 background-color: {Colors.PRIMARY_HOVER};
@@ -502,10 +499,15 @@ class Styles:
             }}
             QCalendarWidget QSpinBox {{
                 color: {Colors.WHITE};
-                background-color: transparent;
+                background-color: {Colors.PRIMARY_HOVER};
+                border: 1px solid rgba(255, 255, 255, 0.35);
+                border-radius: 4px;
                 font-weight: bold;
                 font-size: 13px;
-                selection-background-color: {Colors.PRIMARY_HOVER};
+                min-width: 76px;
+                min-height: 28px;
+                padding: 2px 6px;
+                selection-background-color: {Colors.PRIMARY_PRESSED};
                 selection-color: {Colors.WHITE};
             }}
             QCalendarWidget QAbstractItemView:enabled {{

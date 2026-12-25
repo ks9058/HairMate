@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QDate, Signal
 from PySide6.QtGui import QFont, QColor, QPainter, QPen, QBrush, QPainterPath
 from ui.theme import Colors, Styles
-from ui.common_widgets import format_designer_label
+from ui.common_widgets import format_designer_label, enable_year_dropdown_calendar
 from core.db_manager import DBManager
 
 
@@ -480,6 +480,7 @@ class SalesAnalyticsView(QWidget):
         if cal_start:
             cal_start.setNavigationBarVisible(True)
             cal_start.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+            enable_year_dropdown_calendar(cal_start)
         self.date_start.dateChanged.connect(self.refresh_period_analysis)
 
         lbl_tilde = QLabel("~", date_box)
@@ -498,6 +499,7 @@ class SalesAnalyticsView(QWidget):
         if cal_end:
             cal_end.setNavigationBarVisible(True)
             cal_end.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+            enable_year_dropdown_calendar(cal_end)
         self.date_end.dateChanged.connect(self.refresh_period_analysis)
 
         date_l.addWidget(lbl_date_title)

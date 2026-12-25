@@ -8,7 +8,12 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QDate
 from PySide6.QtGui import QFont, QCursor
 from ui.theme import Colors, Styles, get_icon, get_resource_arrow_path
-from ui.common_widgets import RoundedHeader, CustomAlertDialog, format_designer_label
+from ui.common_widgets import (
+    RoundedHeader,
+    CustomAlertDialog,
+    format_designer_label,
+    enable_year_dropdown_calendar,
+)
 from core.db_manager import DBManager
 from core.sms_service import SmsSendWorker, build_prepaid_cancel_sms_payloads
 
@@ -198,6 +203,7 @@ class SalesCancelView(QWidget):
         lbl_date_title.setStyleSheet(f"background: transparent; color: {Colors.TEXT_DARK};")
 
         self.date_filter = QDateEdit(date_box)
+        self.date_filter.setFixedHeight(30)
         self.date_filter.setDisplayFormat("yyyy-MM-dd")
         self.date_filter.setFont(QFont("Inter", 11))
         self.date_filter.setCalendarPopup(True)
@@ -207,12 +213,27 @@ class SalesCancelView(QWidget):
         if cal:
             cal.setNavigationBarVisible(True)
             cal.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+            enable_year_dropdown_calendar(cal)
 
         self.date_filter.setStyleSheet(f"""
             QDateEdit {{
                 border: none;
                 background: transparent;
                 color: {Colors.TEXT_MAIN};
+                padding-left: 4px;
+                padding-right: 20px;
+            }}
+            QDateEdit::drop-down {{
+                subcontrol-origin: border;
+                subcontrol-position: center right;
+                width: 20px;
+                border: none;
+                background: transparent;
+            }}
+            QDateEdit::down-arrow {{
+                image: url("{arrow_down_path}");
+                width: 11px;
+                height: 11px;
             }}
             {Styles.calendar_widget()}
         """)
