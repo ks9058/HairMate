@@ -17,8 +17,12 @@ from ui.common_widgets import (
     format_designer_label,
 )
 from core.db_manager import DBManager
-from core.sms_service import SmsSendWorker, DEFAULT_TEMPLATES, render_sms_template
-
+from core.sms_service import (
+    SmsSendWorker,
+    DEFAULT_TEMPLATES,
+    render_sms_template,
+    resolve_relay_config,
+)
 
 def format_services_tooltip(history_item: dict) -> str:
     """결제 내역 딕셔너리에서 툴팁용 시술 상세 목록(단가·수량·소계·총 결제 금액)을 생성"""
@@ -2275,12 +2279,15 @@ class SalesRegistrationView(QWidget):
         if self.db_manager.get_setting("sms_enabled", default="1") != "1":
             return False
 
+        relay_url, relay_api_key = resolve_relay_config(self.db_manager)
         api_key = self.db_manager.get_setting("sms_api_key", default="").strip()
         api_secret = self.db_manager.get_setting("sms_api_secret", default="").strip()
         sender_phone = self.db_manager.get_setting("sms_sender_phone", default="").strip()
         shop_name = self.db_manager.get_setting("shop_name", default="").strip() or "헤어살롱"
 
-        if not api_key or not api_secret or not sender_phone or not customer_phone:
+        has_relay = bool(relay_url and relay_api_key)
+        has_direct = bool(api_key and api_secret)
+        if (not has_relay and not has_direct) or not sender_phone or not customer_phone:
             return False
 
         non_prepaid_items = [i for i in cart_items if i.get("category_name") != "선결제"]
@@ -2303,15 +2310,32 @@ class SalesRegistrationView(QWidget):
 
         messages_to_send = []
         if use_prepaid > 0:
-            tpl_use = self.db_manager.get_setting("sms_template_use", default=DEFAULT_TEMPLATES["use"])
+            tpl_use = (
+                self.db_manager.get_setting("sms_tpl_use", "")
+                or self.db_manager.get_setting("sms_template_use", "")
+                or DEFAULT_TEMPLATES["use"]
+            )
             messages_to_send.append(("선결제 사용", render_sms_template(tpl_use, context)))
 
         if charged_prepaid > 0:
-            tpl_charge = self.db_manager.get_setting("sms_template_charge", default=DEFAULT_TEMPLATES["charge"])
+            tpl_charge = (
+                self.db_manager.get_setting("sms_tpl_charge", "")
+                or self.db_manager.get_setting("sms_template_charge", "")
+                or DEFAULT_TEMPLATES["charge"]
+            )
             messages_to_send.append(("선결제 충전", render_sms_template(tpl_charge, context)))
 
         for label, text in messages_to_send:
-            worker = SmsSendWorker(api_key, api_secret, sender_phone, customer_phone, text, self)
+            worker = SmsSendWorker(
+                api_key=api_key,
+                api_secret=api_secret,
+                sender_phone=sender_phone,
+                to_phone=customer_phone,
+                text=text,
+                relay_url=relay_url,
+                relay_api_key=relay_api_key,
+                parent=self,
+            )
             worker.finished_signal.connect(
                 lambda ok, err_msg, sms_type=label, w=worker: self._on_auto_sms_finished(ok, err_msg, sms_type, w)
             )

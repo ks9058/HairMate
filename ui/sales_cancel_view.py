@@ -578,13 +578,16 @@ class SalesCancelView(QWidget):
 
         for msg_item in payload["messages"]:
             worker = SmsSendWorker(
-                payload["api_key"],
-                payload["api_secret"],
-                payload["sender_phone"],
-                payload["to_phone"],
-                msg_item["text"],
-                self,
+                api_key=payload["api_key"],
+                api_secret=payload["api_secret"],
+                sender_phone=payload["sender_phone"],
+                to_phone=payload["to_phone"],
+                text=msg_item["text"],
+                relay_url=payload.get("relay_url", ""),
+                relay_api_key=payload.get("relay_api_key", ""),
+                parent=self,
             )
+            
             worker.finished_signal.connect(
                 lambda ok, err_msg, sms_type=msg_item["type"], w=worker: self._on_auto_sms_finished(
                     ok, err_msg, sms_type, w
