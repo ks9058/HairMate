@@ -17,6 +17,7 @@ from ui.common_widgets import (
     RoundedHeader,
     format_korean_phone,
     format_designer_label,
+    enable_year_dropdown_calendar,
 )
 from core.db_manager import DBManager
 
@@ -80,6 +81,7 @@ class DatePickerPopup(QDialog):
         self.calendar.setNavigationBarVisible(True)
         self.calendar.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
         self.calendar.setStyleSheet(Styles.calendar_widget())
+        enable_year_dropdown_calendar(self.calendar)
         self.calendar.clicked.connect(self._on_clicked)
 
         f_layout.addWidget(self.calendar)
@@ -378,6 +380,7 @@ class ReservationFormDialog(QDialog):
         cal = self.date_edit.calendarWidget()
         if cal:
             cal.setNavigationBarVisible(True)
+            enable_year_dropdown_calendar(cal)
 
         self.combo_time = QComboBox(container)
         self.combo_time.setFixedSize(108, 38)

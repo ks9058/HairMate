@@ -15,6 +15,7 @@ from ui.common_widgets import (
     CustomConsentDialog,
     RoundedHeader,
     format_designer_label,
+    enable_year_dropdown_calendar,
 )
 from core.db_manager import DBManager
 from core.sms_service import (
@@ -904,6 +905,7 @@ class SalesRegistrationView(QWidget):
         if cal:
             cal.setNavigationBarVisible(True)
             cal.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+            enable_year_dropdown_calendar(cal)
 
         self.date_visit.setStyleSheet(f"""
             QDateEdit {{

@@ -1,7 +1,8 @@
 import re
 from PySide6.QtWidgets import (
     QDialog, QFrame, QVBoxLayout, QHBoxLayout, QLabel,
-    QPushButton, QCheckBox, QHeaderView, QScrollArea
+    QPushButton, QCheckBox, QHeaderView, QScrollArea,
+    QCalendarWidget, QMenu, QToolButton
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QColor, QPainter, QPainterPath, QTextDocument
@@ -9,7 +10,7 @@ from ui.theme import Colors, Styles
 
 
 # =============================================================================
-# 1. 공통 포맷팅 유틸 함수
+# 1. 공통 포맷팅 및 위젯 유틸 함수
 # =============================================================================
 def format_korean_phone(raw_text: str) -> str:
     """숫자만 추출하여 한국 전화번호 형식(010-1234-5678 / 02-123-4567 등)으로 자동 하이픈 포맷팅"""
@@ -39,6 +40,40 @@ def format_designer_label(name: str, position: str = "") -> str:
     name_str = (name or "").strip()
     pos_str = (position or "").strip()
     return f"{name_str} ({pos_str})" if pos_str else name_str
+
+
+def enable_year_dropdown_calendar(calendar: QCalendarWidget, start_year: int = 2020, end_year: int = 2035):
+    """QCalendarWidget의 연도 버튼을 위/아래 스핀박스 대신 아래로 펼쳐지는 메뉴로 전환"""
+    if calendar is None:
+        return
+    year_btn = calendar.findChild(QToolButton, "qt_calendar_yearbutton")
+    if year_btn is None:
+        return
+
+    year_btn.setPopupMode(QToolButton.InstantPopup)
+    menu = QMenu(year_btn)
+    menu.setStyleSheet(f"""
+        QMenu {{
+            background-color: {Colors.WHITE};
+            color: {Colors.TEXT_MAIN};
+            border: 1px solid {Colors.BORDER_MID};
+            font-size: 12px;
+        }}
+        QMenu::item {{
+            padding: 6px 22px;
+        }}
+        QMenu::item:selected {{
+            background-color: {Colors.SELECTED_BG};
+            color: {Colors.TEXT_MAIN};
+            font-weight: bold;
+        }}
+    """)
+
+    for y in range(start_year, end_year + 1):
+        act = menu.addAction(f"{y}년")
+        act.triggered.connect(lambda checked=False, yr=y, cal=calendar: cal.setCurrentPage(yr, cal.monthShown()))
+
+    year_btn.setMenu(menu)
 
 
 # =============================================================================
