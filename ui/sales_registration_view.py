@@ -22,6 +22,7 @@ from core.sms_service import (
     DEFAULT_TEMPLATES,
     render_sms_template,
     resolve_relay_config,
+    resolve_solapi_credentials,
 )
 
 def format_services_tooltip(history_item: dict) -> str:
@@ -2280,8 +2281,7 @@ class SalesRegistrationView(QWidget):
             return False
 
         relay_url, relay_api_key = resolve_relay_config(self.db_manager)
-        api_key = self.db_manager.get_setting("sms_api_key", default="").strip()
-        api_secret = self.db_manager.get_setting("sms_api_secret", default="").strip()
+        api_key, api_secret = resolve_solapi_credentials(self.db_manager)
         sender_phone = self.db_manager.get_setting("sms_sender_phone", default="").strip()
         shop_name = self.db_manager.get_setting("shop_name", default="").strip() or "헤어살롱"
 

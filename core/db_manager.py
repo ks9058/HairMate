@@ -239,8 +239,6 @@ class DBManager(
             cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('point_rate_prepaid', '20');")
             cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('shop_name', '');")
             cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('sms_enabled', '1');")
-            cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('sms_api_key', '');")
-            cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('sms_api_secret', '');")
             cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('sms_sender_phone', '');")
 
             conn.commit()

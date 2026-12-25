@@ -64,6 +64,13 @@ def resolve_relay_config(db_manager=None) -> tuple[str, str]:
     return relay_url, relay_api_key
 
 
+def resolve_solapi_credentials(db_manager=None) -> tuple[str, str]:
+    """솔라피 API Key/Secret을 .env에서 해결"""
+    api_key = (os.getenv("SOLAPI_API_KEY") or "").strip()
+    api_secret = (os.getenv("SOLAPI_API_SECRET") or "").strip()
+    return api_key, api_secret
+
+
 def render_sms_template(template: str, context: dict) -> str:
     """템플릿 문구 변수 안전 치환"""
     result = template or ""
@@ -84,8 +91,7 @@ def build_prepaid_cancel_sms_payloads(db_manager, sale_data: dict) -> dict:
         return {"should_send": False}
 
     relay_url, relay_api_key = resolve_relay_config(db_manager)
-    api_key = db_manager.get_setting("sms_api_key", default="").strip()
-    api_secret = db_manager.get_setting("sms_api_secret", default="").strip()
+    api_key, api_secret = resolve_solapi_credentials(db_manager)
     sender_phone = db_manager.get_setting("sms_sender_phone", default="").strip()
     shop_name = db_manager.get_setting("shop_name", default="").strip() or "헤어살롱"
 
@@ -192,13 +198,14 @@ class SmsService:
         relay_api_key: str = "",
         db_manager=None,
     ):
-        self.api_key = (api_key or "").strip()
-        self.api_secret = (api_secret or "").strip()
+        resolved_key, resolved_secret = resolve_solapi_credentials(db_manager)
+        self.api_key = (api_key or "").strip() or resolved_key
+        self.api_secret = (api_secret or "").strip() or resolved_secret
         self.sender_phone = re.sub(r"[^0-9]", "", sender_phone or "")
 
-        resolved_url, resolved_key = resolve_relay_config(db_manager)
+        resolved_url, resolved_relay_key = resolve_relay_config(db_manager)
         self.relay_url = (relay_url or "").strip().rstrip("/") or resolved_url
-        self.relay_api_key = (relay_api_key or "").strip() or resolved_key
+        self.relay_api_key = (relay_api_key or "").strip() or resolved_relay_key
 
     def _get_headers(self) -> dict:
         date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

@@ -25,3 +25,6 @@ token.json
 build/
 dist/
 *.spec
+
+data/
+scripts/
